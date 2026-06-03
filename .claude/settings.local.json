@@ -1,0 +1,11 @@
+{
+  "permissions": {
+    "allow": [
+      "mcp__fc79a095-9c22-4b51-a988-394110133cf8__resolve-library-id",
+      "WebFetch(domain:docs.ravendb.net)",
+      "WebFetch(domain:ravendb.net)",
+      "WebFetch(domain:github.com)",
+      "WebSearch"
+    ]
+  }
+}
