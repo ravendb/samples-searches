@@ -1,9 +1,10 @@
-# Liberty Furniture — RavenDB Search Demo
+# RavenDB Furniture Search Demo
 
-## Project files (all on Desktop, move together)
-- `liberty-search-demo.html` — single-file demo UI
+## Project files
+- `search-demo.html` — single-file demo UI (all CSS + JS inline)
 - `proxy.js` — Node.js CORS proxy (serves HTML + forwards API to RavenDB)
 - `start-demo.bat` — one-click launcher (checks Node, pings RavenDB, opens browser)
+- `dump/Dump of furniture.ravendbdump` — RavenDB database dump with sample data and index
 
 ## To run
 ```
@@ -15,8 +16,8 @@ Open http://localhost:5500
 
 ## RavenDB
 - URL: `http://127.0.0.1:8010`
-- Database: `LibertyFurniture`
-- 77 products (Northwind-style sample data, patched with extra fields)
+- Database: `Furniture`
+- ~77 products (Northwind-style sample data, patched with extra fields)
 - Proxy strips `Origin` + `Referer` headers to bypass RavenDB's CSRF guard
 
 ## Patched fields on Products documents
@@ -40,7 +41,7 @@ map('Products', function(p) {
         ((p.SoldLast6Months  || 0) * 3.0);
     return {
         Name:            p.Name,
-        NameVector:      createVector(p.Name),   // vector field for semantic search
+        NameVector:      createVector(p.Name),
         CategoryName:    cat != null ? cat.Name : '',
         Description:     p.Description || '',
         PricePerUnit:    p.PricePerUnit,
@@ -64,10 +65,10 @@ map('Products', function(p) {
 
 ---
 
-## Query constants (liberty-search-demo.html)
+## Query constants (search-demo.html)
 ```javascript
 const BASE_URL  = 'http://localhost:5500';   // proxy
-const DATABASE  = 'LibertyFurniture';
+const DATABASE  = 'Furniture';
 const INDEX     = 'Products/ByRelevanceScore';
 const PAGE_SIZE = 10;
 

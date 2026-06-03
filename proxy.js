@@ -1,7 +1,7 @@
 /**
  * RavenDB CORS Proxy
  * ------------------
- * - Serves liberty-search-demo.html at http://localhost:5500
+ * - Serves search-demo.html at http://localhost:5500
  * - Forwards all API calls to RavenDB at 127.0.0.1:8010
  * - Injects CORS headers so the browser never blocks the fetch
  */
@@ -13,7 +13,7 @@ const path = require('path');
 const RAVENDB_HOST = '127.0.0.1';
 const RAVENDB_PORT = 8010;
 const PROXY_PORT   = 5500;
-const HTML_FILE    = path.join(__dirname, 'liberty-search-demo.html');
+const HTML_FILE    = path.join(__dirname, 'search-demo.html');
 
 const CORS = {
     'Access-Control-Allow-Origin':  '*',
@@ -73,7 +73,7 @@ http.createServer((req, res) => {
 
 }).listen(PROXY_PORT, () => {
     console.log('');
-    console.log('  ✅  Liberty Furniture Search Demo');
+    console.log('  ✅  RavenDB Furniture Search Demo');
     console.log('  ─────────────────────────────────────────');
     console.log(`  Demo  →  http://localhost:${PROXY_PORT}`);
     console.log(`  Proxy →  forwarding to RavenDB at ${RAVENDB_HOST}:${RAVENDB_PORT}`);
