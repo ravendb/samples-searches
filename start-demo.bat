@@ -1,10 +1,10 @@
 @echo off
-title Liberty Furniture — RavenDB Search Demo
+title RavenDB Furniture Search Demo
 color 0A
 
 echo.
 echo  ==========================================
-echo   Liberty Furniture - RavenDB Search Demo
+echo   RavenDB Furniture Search Demo
 echo  ==========================================
 echo.
 
