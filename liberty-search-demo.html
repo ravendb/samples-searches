@@ -1,0 +1,923 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Liberty Furniture — Search Demo · RavenDB</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+            background: #f0f0f4;
+            color: #2d2d2d;
+        }
+
+        /* ── Purple top stripe ── */
+        .top-stripe { background: #7c3aed; height: 4px; }
+
+        /* ── Header ── */
+        header {
+            background: #111827;
+            color: white;
+            padding: 0.9rem 2rem;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 1rem;
+        }
+
+        .header-left {
+            display: flex;
+            align-items: center;
+            gap: 1rem;
+        }
+
+        /* RavenDB logo — invert to white on dark bg */
+        .ravendb-logo {
+            height: 32px;
+            filter: brightness(0) invert(1);
+            display: block;
+        }
+
+        .header-divider {
+            width: 1px;
+            height: 28px;
+            background: rgba(255,255,255,0.15);
+        }
+
+        .rook-icon {
+            height: 36px;
+            opacity: 0.85;
+        }
+
+        .header-right {
+            text-align: right;
+        }
+        .header-right .client-name {
+            font-size: 1rem;
+            font-weight: 600;
+            color: white;
+        }
+        .header-right .client-sub {
+            font-size: 0.72rem;
+            color: rgba(255,255,255,0.35);
+            margin-top: 0.15rem;
+        }
+
+        /* ── Hero band ── */
+        .hero {
+            background: linear-gradient(135deg, #1a1a2e 0%, #16213e 60%, #0f3460 100%);
+            padding: 2rem 2rem 2.5rem;
+            color: white;
+        }
+        .hero-inner {
+            max-width: 1200px;
+            margin: 0 auto;
+        }
+        .hero h2 {
+            font-size: 1.5rem;
+            font-weight: 700;
+            margin-bottom: 0.4rem;
+        }
+        .hero p {
+            font-size: 0.88rem;
+            color: rgba(255,255,255,0.5);
+            margin-bottom: 1.5rem;
+        }
+
+        /* ── Search bar ── */
+        .search-wrap {
+            display: flex;
+            align-items: center;
+            background: white;
+            border-radius: 10px;
+            padding: 0.4rem 0.4rem 0.4rem 1rem;
+            gap: 0.75rem;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.25);
+        }
+        .search-icon {
+            height: 20px;
+            opacity: 0.4;
+            flex-shrink: 0;
+        }
+        .search-wrap input {
+            flex: 1;
+            border: none;
+            outline: none;
+            font-size: 1rem;
+            color: #1a1a2e;
+            background: transparent;
+        }
+        .search-wrap input::placeholder { color: #aaa; }
+        .wildcard-hint {
+            font-size: 0.72rem;
+            color: #7c3aed;
+            font-weight: 600;
+            white-space: nowrap;
+            background: #ede9fe;
+            padding: 0.2rem 0.5rem;
+            border-radius: 4px;
+            font-family: monospace;
+        }
+        .clear-btn {
+            background: none;
+            border: none;
+            font-size: 1.1rem;
+            cursor: pointer;
+            color: #aaa;
+            padding: 0.4rem 0.6rem;
+            border-radius: 6px;
+            display: none;
+            line-height: 1;
+        }
+        .clear-btn:hover { background: #f5f5f5; color: #555; }
+        .clear-btn.visible { display: block; }
+        .search-btn {
+            background: #7c3aed;
+            color: white;
+            border: none;
+            border-radius: 7px;
+            padding: 0.6rem 1.2rem;
+            font-size: 0.9rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background 0.15s;
+            white-space: nowrap;
+        }
+        .search-btn:hover { background: #6d28d9; }
+
+        /* ── Container ── */
+        .container { max-width: 1200px; margin: 0 auto; padding: 1.5rem 2rem 2rem; }
+
+        /* ── Toolbar ── */
+        .toolbar {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-bottom: 1rem;
+            flex-wrap: wrap;
+            gap: 0.5rem;
+        }
+        .results-meta { font-size: 0.85rem; color: #777; }
+        .results-meta strong { color: #1a1a2e; }
+
+        .signals { display: flex; gap: 0.4rem; flex-wrap: wrap; align-items: center; }
+        .signals-label { font-size: 0.75rem; color: #aaa; margin-right: 0.2rem; }
+        .signal {
+            background: #ede9fe;
+            color: #5b21b6;
+            padding: 0.18rem 0.6rem;
+            border-radius: 20px;
+            font-size: 0.74rem;
+            font-weight: 600;
+        }
+
+        /* ── Table ── */
+        .table-wrap {
+            background: white;
+            border-radius: 12px;
+            overflow: hidden;
+            box-shadow: 0 2px 12px rgba(0,0,0,0.07);
+            min-height: 180px;
+        }
+        table { width: 100%; border-collapse: collapse; }
+        thead tr { background: #111827; }
+        th {
+            color: rgba(255,255,255,0.75);
+            padding: 0.8rem 1rem;
+            text-align: left;
+            font-size: 0.76rem;
+            font-weight: 600;
+            letter-spacing: 0.05em;
+            text-transform: uppercase;
+            white-space: nowrap;
+        }
+        td {
+            padding: 0.72rem 1rem;
+            font-size: 0.88rem;
+            border-bottom: 1px solid #f0f0f0;
+            vertical-align: middle;
+        }
+        tbody tr:last-child td { border-bottom: none; }
+        tbody tr:hover { background: #fafafa; }
+        tbody tr.promoted { background: #f5f3ff; }
+        tbody tr.promoted:hover { background: #ede9fe; }
+
+        .product-name { font-weight: 500; color: #111827; }
+        .badge-promo {
+            display: inline-block;
+            background: #7c3aed;
+            color: white;
+            padding: 0.1rem 0.45rem;
+            border-radius: 4px;
+            font-size: 0.68rem;
+            font-weight: 700;
+            margin-left: 0.4rem;
+            vertical-align: middle;
+            letter-spacing: 0.03em;
+        }
+        .rank-num { color: #ccc; font-size: 0.78rem; }
+        .score { font-weight: 700; color: #7c3aed; }
+
+        /* ── Expand toggle ── */
+        .expand-btn {
+            background: none;
+            border: none;
+            cursor: pointer;
+            color: #ccc;
+            font-size: 0.62rem;
+            padding: 0.25rem 0.4rem;
+            border-radius: 4px;
+            transition: color 0.15s, transform 0.2s;
+            display: inline-block;
+            line-height: 1;
+        }
+        .expand-btn:hover { color: #7c3aed; background: #f5f3ff; }
+        .expand-btn.open  { transform: rotate(90deg); color: #7c3aed; }
+        .expand-btn:disabled { opacity: 0.18; cursor: default; }
+        .expand-btn:disabled:hover { background: none; color: #ccc; transform: none; }
+
+        /* ── Description sub-row ── */
+        .desc-row { display: none; }
+        .desc-row.visible { display: table-row; }
+        .desc-row td {
+            background: #f8f7ff;
+            padding: 0.65rem 1.5rem 0.75rem 3.4rem;
+            font-size: 0.84rem;
+            color: #555;
+            line-height: 1.65;
+            border-bottom: 1px solid #ede9fe;
+        }
+        .desc-row.promoted td { background: #f0eeff; }
+        .desc-label {
+            font-size: 0.67rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.07em;
+            color: #7c3aed;
+            margin-right: 0.5rem;
+        }
+        .dim { color: #ccc; }
+
+        /* ── RQL badge ── */
+        .rql-block {
+            background: #1a1a2e;
+            border-radius: 8px;
+            padding: 0.7rem 1rem;
+            margin-bottom: 1.25rem;
+            display: flex;
+            align-items: flex-start;
+            gap: 0.75rem;
+        }
+        .rql-label {
+            font-size: 0.68rem;
+            font-weight: 700;
+            color: #7c3aed;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            margin-top: 0.1rem;
+            white-space: nowrap;
+        }
+        .rql-query {
+            font-family: 'Courier New', monospace;
+            font-size: 0.78rem;
+            color: rgba(255,255,255,0.7);
+            white-space: pre-wrap;
+            word-break: break-all;
+            line-height: 1.6;
+        }
+        .rql-query .hl { color: #7c3aed; font-weight: bold; }
+
+        /* ── States ── */
+        .state-box {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            padding: 4rem 2rem;
+            color: #bbb;
+            gap: 0.6rem;
+        }
+        .state-box .icon { font-size: 2.2rem; }
+        .state-box p { font-size: 0.9rem; }
+
+        .error-box {
+            background: #fef2f2;
+            border-left: 3px solid #ef4444;
+            color: #991b1b;
+            margin: 1.5rem;
+            padding: 1rem 1.25rem;
+            border-radius: 0 8px 8px 0;
+            font-size: 0.88rem;
+            line-height: 1.7;
+        }
+        .error-box strong { display: block; margin-bottom: 0.4rem; font-size: 0.95rem; }
+        .error-box code {
+            background: rgba(0,0,0,0.07);
+            padding: 0.1rem 0.35rem;
+            border-radius: 4px;
+            font-size: 0.82rem;
+        }
+
+        /* ── Pagination ── */
+        .pagination {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-top: 1.5rem;
+            flex-wrap: wrap;
+            gap: 0.75rem;
+        }
+        .pagination-range {
+            font-size: 0.83rem;
+            color: #888;
+        }
+        .pagination-range strong { color: #1a1a2e; }
+        .pagination-controls {
+            display: flex;
+            align-items: center;
+            gap: 0.4rem;
+        }
+        /* Prev / Next buttons */
+        .pg-nav {
+            background: white;
+            border: 2px solid #e5e7eb;
+            padding: 0.4rem 0.9rem;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 0.85rem;
+            font-weight: 500;
+            transition: all 0.15s;
+            white-space: nowrap;
+            line-height: 1.4;
+        }
+        .pg-nav:hover:not(:disabled) { border-color: #7c3aed; color: #7c3aed; }
+        .pg-nav:disabled { opacity: 0.3; cursor: not-allowed; }
+
+        /* Numbered page buttons */
+        #pageNums { display: flex; align-items: center; gap: 0.4rem; }
+        .page-btn {
+            background: white;
+            border: 2px solid #e5e7eb;
+            width: 34px;
+            height: 34px;
+            padding: 0;
+            border-radius: 8px;
+            cursor: pointer;
+            font-size: 0.83rem;
+            font-weight: 500;
+            transition: all 0.15s;
+            text-align: center;
+            line-height: 30px;   /* 34px - 2×2px border */
+        }
+        .page-btn:hover { border-color: #7c3aed; color: #7c3aed; }
+        .page-btn.active {
+            background: #7c3aed;
+            border-color: #7c3aed;
+            color: white;
+            font-weight: 700;
+        }
+        .page-ellipsis { font-size: 0.85rem; color: #bbb; padding: 0 0.1rem; user-select: none; }
+
+        /* ── Mode toggle ── */
+        .mode-toggle {
+            display: flex;
+            background: rgba(0,0,0,0.25);
+            border-radius: 9px;
+            padding: 3px;
+            gap: 3px;
+            margin-bottom: 1rem;
+            width: fit-content;
+        }
+        .mode-btn {
+            background: transparent;
+            border: none;
+            color: rgba(255,255,255,0.55);
+            padding: 0.45rem 1.1rem;
+            border-radius: 7px;
+            cursor: pointer;
+            font-size: 0.85rem;
+            font-weight: 500;
+            transition: all 0.18s;
+            white-space: nowrap;
+            display: flex;
+            align-items: center;
+            gap: 0.4rem;
+        }
+        .mode-btn.active {
+            background: #7c3aed;
+            color: white;
+            box-shadow: 0 2px 8px rgba(124,58,237,0.45);
+        }
+        .mode-btn:hover:not(.active) {
+            background: rgba(255,255,255,0.1);
+            color: rgba(255,255,255,0.85);
+        }
+        .mode-badge {
+            font-size: 0.62rem;
+            background: rgba(255,255,255,0.15);
+            color: rgba(255,255,255,0.7);
+            padding: 0.1rem 0.35rem;
+            border-radius: 3px;
+            letter-spacing: 0.02em;
+        }
+        .mode-btn.active .mode-badge {
+            background: rgba(255,255,255,0.2);
+            color: white;
+        }
+
+        /* vector mode — tint the search bar border */
+        .search-wrap.vector-mode {
+            outline: 2px solid rgba(124,58,237,0.4);
+        }
+
+        /* ── Footer ── */
+        footer {
+            text-align: center;
+            padding: 1.5rem 2rem 2rem;
+            color: #bbb;
+            font-size: 0.78rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            gap: 0.6rem;
+            flex-wrap: wrap;
+        }
+        footer img { height: 16px; opacity: 0.4; filter: grayscale(1); vertical-align: middle; }
+        footer a { color: #7c3aed; text-decoration: none; }
+        footer a:hover { text-decoration: underline; }
+        .footer-dot { color: #ddd; }
+    </style>
+</head>
+<body>
+
+<div class="top-stripe"></div>
+
+<header>
+    <div class="header-left">
+        <!-- RavenDB official logo (white) -->
+        <img class="ravendb-logo"
+             src="https://ravendb.net/wp-content/uploads/2023/08/raven-logo-blue.svg"
+             alt="RavenDB"
+             onerror="this.style.display='none'; document.getElementById('rdb-text').style.display='block'"/>
+        <span id="rdb-text" style="display:none; color:white; font-size:1.1rem; font-weight:700;">Raven<span style="color:#7c3aed">DB</span></span>
+
+        <div class="header-divider"></div>
+
+        <!-- RavenDB Rook mascot -->
+        <img class="rook-icon"
+             src="https://ravendb.net/wp-content/uploads/pages/home/rook-suit.svg"
+             alt=""
+             onerror="this.style.display='none'"/>
+    </div>
+
+    <div class="header-right">
+        <div class="client-name">Liberty Furniture</div>
+        <div class="client-sub">Product Search Demo · database: LibertyFurniture</div>
+    </div>
+</header>
+
+<!-- Hero search band -->
+<div class="hero">
+    <div class="hero-inner">
+        <h2 id="heroTitle">Product Search</h2>
+        <p id="heroSub">Ranking by: Promotion · Sales (6m) · Views · Stock · Newness &nbsp;·&nbsp; Index: <code style="color:#a78bfa">Products/ByRelevanceScore</code></p>
+
+        <!-- Mode toggle -->
+        <div class="mode-toggle">
+            <button class="mode-btn active" id="btnKeyword">
+                🔤 Keyword Search
+            </button>
+            <button class="mode-btn" id="btnVector">
+                🧠 Vector Search
+                <span class="mode-badge">v7.0+</span>
+            </button>
+        </div>
+
+        <div class="search-wrap" id="searchWrap">
+            <img class="search-icon"
+                 src="https://ravendb.net/wp-content/uploads/pages/home/full-text-search.svg"
+                 alt=""
+                 onerror="this.style.display='none'"/>
+            <input type="text" id="searchInput" placeholder="Type to search products…" autofocus autocomplete="off" />
+            <span class="wildcard-hint" id="wildcardHint" style="display:none"></span>
+            <button class="clear-btn" id="clearBtn" title="Clear">✕</button>
+            <button class="search-btn" id="searchBtn">Search</button>
+        </div>
+    </div>
+</div>
+
+<div class="container">
+
+    <!-- Live RQL display -->
+    <div class="rql-block">
+        <span class="rql-label">RQL</span>
+        <div class="rql-query" id="rqlDisplay">from index 'Products/ByRelevanceScore'
+order by IsOnPromotion desc, SoldLast6Months as long desc, ViewCount as long desc, UnitsInStock as long desc, CreatedAt as alphaNumeric desc
+select Name, CategoryName, Description, PricePerUnit, UnitsInStock, CreatedAt, IsOnPromotion, ViewCount, SoldLast6Months, RelevanceScore
+limit 10 offset 0</div>
+    </div>
+
+    <div class="toolbar">
+        <div class="results-meta" id="resultsMeta">—</div>
+        <div class="signals">
+            <span class="signals-label">Ranking signals:</span>
+            <span class="signal">🏷️ Promotion</span>
+            <span class="signal">📈 Sales 6m</span>
+            <span class="signal">👁️ Views</span>
+            <span class="signal">📦 Stock</span>
+            <span class="signal">🆕 Newness</span>
+        </div>
+    </div>
+
+    <div class="table-wrap" id="tableWrap">
+        <div class="state-box"><div class="icon">⏳</div><p>Loading…</p></div>
+    </div>
+
+    <div class="pagination">
+        <div class="pagination-range" id="pageRange">—</div>
+        <div class="pagination-controls" id="pageControls">
+            <button id="prevBtn" class="pg-nav" disabled>← Prev</button>
+            <div id="pageNums"></div>
+            <button id="nextBtn" class="pg-nav" disabled>Next →</button>
+        </div>
+    </div>
+
+</div>
+
+<footer>
+    <img src="https://ravendb.net/wp-content/uploads/pages/home/rook-suit.svg" alt="RavenDB"/>
+    Powered by
+    <a href="https://ravendb.net" target="_blank">RavenDB</a>
+    <span class="footer-dot">·</span>
+    <a href="https://ravendb.net/docs/article-page/latest/csharp/indexes/querying/searching" target="_blank">Full-Text Search Docs</a>
+    <span class="footer-dot">·</span>
+    <a href="https://ravendb.net/docs/article-page/latest/csharp/indexes/boosting" target="_blank">Boosting & Ranking Docs</a>
+    <span class="footer-dot">·</span>
+    <a href="https://docs.ravendb.net/7.1/ai-integration/vector-search/vector-search-using-dynamic-query/" target="_blank">Vector Search Docs</a>
+</footer>
+
+<script>
+    // ─────────────────────────────────────────────
+    //  CONFIG
+    // ─────────────────────────────────────────────
+    const BASE_URL  = 'http://localhost:5500';
+    const DATABASE  = 'LibertyFurniture';
+    const INDEX     = 'Products/ByRelevanceScore';
+    const PAGE_SIZE = 10;
+
+    const ORDER_BY  = `order by IsOnPromotion desc,
+         SoldLast6Months as long desc,
+         ViewCount as long desc,
+         UnitsInStock as long desc,
+         CreatedAt as alphaNumeric desc`;
+
+    // Projection — pulls document fields + stored index fields (RelevanceScore, CategoryName, Description)
+    const SELECT    = `select Name, CategoryName, Description, PricePerUnit, UnitsInStock,
+         CreatedAt, IsOnPromotion, ViewCount, SoldLast6Months, RelevanceScore`;
+
+    // ─────────────────────────────────────────────
+    //  STATE
+    // ─────────────────────────────────────────────
+    let currentPage   = 1;
+    let totalResults  = 0;
+    let debounceTimer = null;
+    let searchMode    = 'keyword';   // 'keyword' | 'vector'
+
+    // ─────────────────────────────────────────────
+    //  DESCRIPTION TOGGLE
+    // ─────────────────────────────────────────────
+    function toggleDesc(idx) {
+        const btn     = document.querySelector(`#row-${idx} .expand-btn`);
+        const descRow = document.getElementById(`desc-${idx}`);
+        if (!btn || !descRow) return;
+        const opening = !descRow.classList.contains('visible');
+        descRow.classList.toggle('visible', opening);
+        btn.classList.toggle('open', opening);
+    }
+
+    // ─────────────────────────────────────────────
+    //  MODE SWITCH
+    // ─────────────────────────────────────────────
+    function setMode(mode) {
+        searchMode = mode;
+        const isVector = mode === 'vector';
+
+        // Toggle buttons
+        document.getElementById('btnKeyword').classList.toggle('active', !isVector);
+        document.getElementById('btnVector').classList.toggle('active',   isVector);
+
+        // Search bar visual
+        document.getElementById('searchWrap').classList.toggle('vector-mode', isVector);
+
+        // Placeholder
+        document.getElementById('searchInput').placeholder = isVector
+            ? 'Describe what you\'re looking for…'
+            : 'Type to search products…';
+
+        // Hero subtitle
+        document.getElementById('heroSub').innerHTML = isVector
+            ? `Semantic similarity search using built-in embeddings &nbsp;·&nbsp; <code style="color:#a78bfa">embedding.text_i8</code> &nbsp;·&nbsp; <span style="color:#a78bfa">RavenDB 7.0+</span>`
+            : `Ranking by: Promotion · Sales (6m) · Views · Stock · Newness &nbsp;·&nbsp; Index: <code style="color:#a78bfa">Products/ByRelevanceScore</code>`;
+
+        // Wildcard hint — only relevant in keyword mode
+        const val  = document.getElementById('searchInput').value.trim();
+        const hint = document.getElementById('wildcardHint');
+        hint.style.display = (!isVector && val) ? 'block' : 'none';
+
+        // Re-run query in new mode
+        currentPage = 1;
+        load();
+    }
+
+    // ─────────────────────────────────────────────
+    //  RQL HIGHLIGHT
+    // ─────────────────────────────────────────────
+    function highlightRql(rql) {
+        return rql
+            .replace(/\b(from index|from|where|search|vector\.search|order by|as long|as double|as alphaNumeric|desc|asc|select|limit|offset)\b/gi,
+                     m => `<span class="hl">${m}</span>`)
+            .replace(/(embedding\.text_i8|embedding\.text)/g,
+                     m => `<span style="color:#a78bfa;font-weight:bold">${m}</span>`)
+            .replace(/(\*[^*\n]+\*)/g,
+                     m => `<span style="color:#fbbf24">${m}</span>`)
+            .replace(/(\d+\.\d+)/g,
+                     m => `<span style="color:#6ee7b7">${m}</span>`)
+            .replace(/(limit \d+ offset \d+)/gi,
+                     m => `<span style="color:#34d399;font-weight:bold">${m}</span>`);
+    }
+
+    // ─────────────────────────────────────────────
+    //  QUERY
+    // ─────────────────────────────────────────────
+    async function fetchProducts(searchTerm, page) {
+        const start = (page - 1) * PAGE_SIZE;
+        const term  = searchTerm.trim();
+
+        let rql, displayRql, queryParams;
+
+        const limitClause = `limit ${PAGE_SIZE} offset ${start}`;
+
+        if (searchMode === 'vector' && term) {
+            // ── Vector search ──────────────────────────────────────
+            rql         = `from index '${INDEX}' where vector.search(NameVector, $term, 0.75, 20) ${ORDER_BY} ${SELECT}`;
+            displayRql  = `from index '${INDEX}'\nwhere vector.search(NameVector, "${term}", 0.75, 20)\n${ORDER_BY}\n${SELECT}\n${limitClause}`;
+            queryParams = { term };
+
+        } else if (searchMode === 'keyword' && term) {
+            // ── Keyword search ─────────────────────────────────────
+            rql         = `from index '${INDEX}' where search(Name, $term) ${ORDER_BY} ${SELECT}`;
+            displayRql  = `from index '${INDEX}'\nwhere search(Name, "*${term}*")\n${ORDER_BY}\n${SELECT}\n${limitClause}`;
+            queryParams = { term: `*${term}*` };
+
+        } else {
+            // ── No term — show all ranked ──────────────────────────
+            rql         = `from index '${INDEX}' ${ORDER_BY} ${SELECT}`;
+            displayRql  = `from index '${INDEX}'\n${ORDER_BY}\n${SELECT}\n${limitClause}`;
+            queryParams = {};
+        }
+
+        document.getElementById('rqlDisplay').innerHTML = highlightRql(displayRql);
+
+        const res = await fetch(`${BASE_URL}/databases/${DATABASE}/queries`, {
+            method:  'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+                Query:           rql,
+                QueryParameters: queryParams,
+                Start:           start,
+                PageSize:        PAGE_SIZE
+            })
+        });
+
+        if (!res.ok) {
+            const text = await res.text().catch(() => res.statusText);
+            throw new Error(`HTTP ${res.status} — ${text}`);
+        }
+        return res.json();
+    }
+
+    // ─────────────────────────────────────────────
+    //  RENDER
+    // ─────────────────────────────────────────────
+    function renderTable(results) {
+        if (!results.length) {
+            const msg = searchMode === 'vector'
+                ? 'No semantically similar products found. Try a broader description.'
+                : 'No products found for this search.';
+            document.getElementById('tableWrap').innerHTML =
+                `<div class="state-box"><div class="icon">🔍</div><p>${msg}</p></div>`;
+            return;
+        }
+
+        const rows = results.map((p, i) => {
+            const idx        = (currentPage - 1) * PAGE_SIZE + i;
+            const rank       = idx + 1;
+            const promo      = p.IsOnPromotion ? 'promoted' : '';
+            const catName    = p.CategoryName || (p.Category || '').replace('categories/', '#') || '—';
+            const score      = p.RelevanceScore != null
+                                ? Math.round(parseFloat(p.RelevanceScore)).toLocaleString()
+                                : '<span class="dim">—</span>';
+            const added      = p.CreatedAt ? p.CreatedAt.substring(0, 10) : '<span class="dim">—</span>';
+            const stock      = p.UnitsInStock  ?? '<span class="dim">—</span>';
+            const sold       = p.SoldLast6Months ?? '<span class="dim">—</span>';
+            const views      = (p.ViewCount ?? 0).toLocaleString();
+            const price      = p.PricePerUnit != null
+                                ? `$${Number(p.PricePerUnit).toFixed(2)}`
+                                : '<span class="dim">—</span>';
+            const promoBadge = p.IsOnPromotion ? '<span class="badge-promo">PROMO</span>' : '';
+            const rawDesc    = (p.Description || '').trim();
+            const hasDesc    = rawDesc.length > 0;
+
+            return `
+            <tr class="${promo}" id="row-${idx}">
+                <td style="width:2rem;padding-right:0">
+                    <button class="expand-btn"
+                            onclick="toggleDesc(${idx})"
+                            title="${hasDesc ? 'Show description' : 'No description'}"
+                            ${hasDesc ? '' : 'disabled'}>▶</button>
+                </td>
+                <td class="rank-num">${rank}</td>
+                <td><span class="product-name">${p.Name ?? '—'}</span>${promoBadge}</td>
+                <td>${catName}</td>
+                <td>${price}</td>
+                <td>${stock}</td>
+                <td>${sold}</td>
+                <td>${views}</td>
+                <td>${added}</td>
+                <td class="score">${score}</td>
+            </tr>
+            <tr class="desc-row ${promo}" id="desc-${idx}">
+                <td colspan="10">
+                    <span class="desc-label">Description</span>${rawDesc}
+                </td>
+            </tr>`;
+        }).join('');
+
+        document.getElementById('tableWrap').innerHTML = `
+            <table>
+                <thead>
+                    <tr>
+                        <th style="width:2rem"></th>
+                        <th>#</th>
+                        <th>Product Name</th>
+                        <th>Category</th>
+                        <th>Price</th>
+                        <th>📦 Stock</th>
+                        <th>📈 Sold 6m</th>
+                        <th>👁️ Views</th>
+                        <th>🆕 Added</th>
+                        <th>⭐ Score</th>
+                    </tr>
+                </thead>
+                <tbody>${rows}</tbody>
+            </table>`;
+    }
+
+    function renderError(err) {
+        const isVectorErr = searchMode === 'vector' &&
+            (err.message.includes('7.0') || err.message.includes('vector') || err.message.includes('400'));
+        document.getElementById('tableWrap').innerHTML = `
+            <div class="error-box">
+                <strong>⚠️ ${isVectorErr ? 'Vector search error' : 'Could not reach RavenDB'}</strong>
+                ${err.message}<br><br>
+                ${isVectorErr
+                    ? 'Vector search requires <strong>RavenDB 7.0+</strong>. Check that your server version supports <code>vector.search()</code> and <code>embedding.text_i8()</code>.'
+                    : `1. RavenDB running at <code>${BASE_URL}</code> with database <code>${DATABASE}</code><br>
+                       2. Proxy server running — restart <code>start-demo.bat</code>`
+                }
+            </div>`;
+    }
+
+    // ─────────────────────────────────────────────
+    //  LOAD
+    // ─────────────────────────────────────────────
+    async function load() {
+        const searchTerm = document.getElementById('searchInput').value;
+
+        const loadMsg = searchMode === 'vector'
+            ? '🧠 Running vector search…'
+            : '⏳ Querying RavenDB…';
+
+        document.getElementById('tableWrap').innerHTML =
+            `<div class="state-box"><div class="icon">${searchMode === 'vector' ? '🧠' : '⏳'}</div><p>${loadMsg}</p></div>`;
+        document.getElementById('resultsMeta').textContent = '…';
+
+        try {
+            const data       = await fetchProducts(searchTerm, currentPage);
+            totalResults     = data.TotalResults ?? 0;
+            const totalPages = Math.max(1, Math.ceil(totalResults / PAGE_SIZE));
+
+            renderTable(data.Results ?? []);
+
+            const modeLabel = searchMode === 'vector' ? '🧠 vector' : '🔤 keyword';
+            document.getElementById('resultsMeta').innerHTML =
+                `<strong>${totalResults.toLocaleString()}</strong> result${totalResults !== 1 ? 's' : ''} &nbsp;·&nbsp; ${data.DurationInMs ?? 0} ms &nbsp;·&nbsp; ${modeLabel}`;
+
+            // Record range  e.g. "Showing 16–30 of 77"
+            const rangeFrom = totalResults === 0 ? 0 : (currentPage - 1) * PAGE_SIZE + 1;
+            const rangeTo   = Math.min(currentPage * PAGE_SIZE, totalResults);
+            document.getElementById('pageRange').innerHTML =
+                totalResults > 0
+                ? `Showing <strong>${rangeFrom}–${rangeTo}</strong> of <strong>${totalResults}</strong>`
+                : 'No results';
+
+            // Prev / Next
+            document.getElementById('prevBtn').disabled = currentPage <= 1;
+            document.getElementById('nextBtn').disabled = currentPage >= totalPages;
+
+            // Numbered page buttons (show up to 7 pages with ellipsis)
+            document.getElementById('pageNums').innerHTML = buildPageNums(currentPage, totalPages);
+
+        } catch (err) {
+            renderError(err);
+            document.getElementById('resultsMeta').textContent = 'Error';
+        }
+    }
+
+    // ─────────────────────────────────────────────
+    //  PAGE NUMBER BUILDER
+    // ─────────────────────────────────────────────
+    function buildPageNums(cur, total) {
+        if (total <= 1) return '';
+
+        // Which page numbers to show: always show first, last, current ±1, with ellipsis
+        const show = new Set([1, total, cur, cur - 1, cur + 1].filter(p => p >= 1 && p <= total));
+        const sorted = [...show].sort((a, b) => a - b);
+
+        let html = '';
+        let prev = 0;
+        for (const p of sorted) {
+            if (prev && p - prev > 1) html += `<span class="page-ellipsis">…</span>`;
+            const active = p === cur ? 'active' : '';
+            html += `<button class="page-btn ${active}" onclick="goToPage(${p})">${p}</button>`;
+            prev = p;
+        }
+        return html;
+    }
+
+    function goToPage(p) {
+        currentPage = p;
+        load();
+    }
+
+    // ─────────────────────────────────────────────
+    //  EVENTS
+    // ─────────────────────────────────────────────
+    document.getElementById('btnKeyword').addEventListener('click', () => setMode('keyword'));
+    document.getElementById('btnVector').addEventListener('click',  () => setMode('vector'));
+
+    document.getElementById('searchInput').addEventListener('input', (e) => {
+        const val  = e.target.value.trim();
+        const hint = document.getElementById('wildcardHint');
+
+        // Wildcard hint only visible in keyword mode
+        if (searchMode === 'keyword' && val) {
+            hint.textContent   = `*${val}*`;
+            hint.style.display = 'block';
+        } else {
+            hint.style.display = 'none';
+        }
+
+        document.getElementById('clearBtn').classList.toggle('visible', val.length > 0);
+        clearTimeout(debounceTimer);
+        currentPage   = 1;
+        debounceTimer = setTimeout(load, 350);
+    });
+
+    document.getElementById('searchBtn').addEventListener('click', () => {
+        clearTimeout(debounceTimer);
+        currentPage = 1;
+        load();
+    });
+
+    document.getElementById('searchInput').addEventListener('keydown', (e) => {
+        if (e.key === 'Enter') { clearTimeout(debounceTimer); currentPage = 1; load(); }
+    });
+
+    document.getElementById('clearBtn').addEventListener('click', () => {
+        document.getElementById('searchInput').value  = '';
+        document.getElementById('clearBtn').classList.remove('visible');
+        document.getElementById('wildcardHint').style.display = 'none';
+        currentPage = 1;
+        load();
+    });
+
+    document.getElementById('prevBtn').addEventListener('click', () => {
+        if (currentPage > 1) { currentPage--; load(); }
+    });
+
+    document.getElementById('nextBtn').addEventListener('click', () => {
+        currentPage++;
+        load();
+    });
+
+    // ─────────────────────────────────────────────
+    //  INIT
+    // ─────────────────────────────────────────────
+    load();
+</script>
+
+</body>
+</html>
