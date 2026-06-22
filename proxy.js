@@ -11,7 +11,7 @@ const fs   = require('fs');
 const path = require('path');
 
 const RAVENDB_HOST = '127.0.0.1';
-const RAVENDB_PORT = 8010;
+const RAVENDB_PORT = 8724;
 const PROXY_PORT   = 5500;
 const HTML_FILE    = path.join(__dirname, 'search-demo.html');
 
@@ -59,6 +59,7 @@ http.createServer((req, res) => {
     const proxy = http.request(options, (ravenRes) => {
         res.writeHead(ravenRes.statusCode, { ...ravenRes.headers, ...CORS });
         ravenRes.pipe(res);
+        ravenRes.on('error', () => { try { res.end(); } catch (_) {} });
     });
 
     proxy.on('error', (err) => {

@@ -52,18 +52,80 @@
         }
 
         .header-right {
-            text-align: right;
+            display: flex;
+            align-items: center;
+            gap: 0.75rem;
         }
         .header-right .client-name {
             font-size: 1rem;
             font-weight: 600;
             color: white;
+            text-align: right;
         }
         .header-right .client-sub {
             font-size: 0.72rem;
             color: rgba(255,255,255,0.35);
             margin-top: 0.15rem;
+            text-align: right;
         }
+
+        /* ── DB connection status ── */
+        .db-status {
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            background: rgba(255,255,255,0.06);
+            border: 1px solid rgba(255,255,255,0.1);
+            border-radius: 8px;
+            padding: 0.38rem 0.7rem;
+            text-decoration: none;
+            color: white;
+            transition: background 0.15s, border-color 0.15s;
+            white-space: nowrap;
+            cursor: pointer;
+        }
+        .db-status:hover {
+            background: rgba(255,255,255,0.13);
+            border-color: rgba(255,255,255,0.22);
+        }
+        .db-status.no-studio { pointer-events: none; cursor: default; }
+        .status-dot {
+            width: 8px;
+            height: 8px;
+            border-radius: 50%;
+            flex-shrink: 0;
+        }
+        .status-dot.online  { background: #22c55e; animation: pulse-green 2s infinite; }
+        .status-dot.offline { background: #ef4444; }
+        .status-dot.warning { background: #f59e0b; }
+        .status-dot.checking { background: #6b7280; animation: blink-dot 1s step-start infinite; }
+        @keyframes pulse-green {
+            0%,100% { box-shadow: 0 0 0 0 rgba(34,197,94,0.55); }
+            60%      { box-shadow: 0 0 0 5px rgba(34,197,94,0); }
+        }
+        @keyframes blink-dot {
+            0%,100% { opacity: 1; }
+            50%     { opacity: 0.2; }
+        }
+        .db-status-info { display: flex; flex-direction: column; }
+        .db-status-main {
+            font-size: 0.76rem;
+            font-weight: 600;
+            color: white;
+            line-height: 1.25;
+        }
+        .db-status-sub {
+            font-size: 0.64rem;
+            color: rgba(255,255,255,0.38);
+            line-height: 1.25;
+        }
+        .db-status-arrow {
+            font-size: 0.72rem;
+            color: rgba(255,255,255,0.25);
+            margin-left: 0.1rem;
+            transition: color 0.15s;
+        }
+        .db-status:hover .db-status-arrow { color: rgba(255,255,255,0.7); }
 
         /* ── Hero band ── */
         .hero {
@@ -432,6 +494,94 @@
             outline: 2px solid rgba(124,58,237,0.4);
         }
 
+        /* fuzzy mode — amber tint */
+        .search-wrap.fuzzy-mode {
+            outline: 2px solid rgba(245,158,11,0.5);
+        }
+
+        /* ── Fuzzy controls ── */
+        .fuzzy-controls {
+            display: none;
+            align-items: center;
+            gap: 0.75rem;
+            margin-top: 0.75rem;
+            flex-wrap: wrap;
+        }
+        .fuzzy-controls.visible { display: flex; }
+        .fuzzy-controls label {
+            font-size: 0.78rem;
+            color: rgba(255,255,255,0.55);
+            white-space: nowrap;
+        }
+        .fuzzy-controls input[type=range] {
+            accent-color: #f59e0b;
+            width: 120px;
+            cursor: pointer;
+        }
+        .fuzzy-val {
+            font-size: 0.82rem;
+            font-weight: 700;
+            color: #fbbf24;
+            font-family: monospace;
+            min-width: 2.2rem;
+        }
+        .fuzzy-help {
+            font-size: 0.7rem;
+            color: rgba(255,255,255,0.32);
+        }
+
+        /* ── Wildcard / Vector option pickers ── */
+        .search-options {
+            display: none;
+            align-items: center;
+            gap: 0.75rem;
+            margin-top: 0.75rem;
+            flex-wrap: wrap;
+        }
+        .search-options.visible { display: flex; }
+        .search-options label {
+            font-size: 0.78rem;
+            color: rgba(255,255,255,0.55);
+            white-space: nowrap;
+        }
+        .picker-group {
+            display: flex;
+            gap: 2px;
+            background: rgba(0,0,0,0.25);
+            border-radius: 7px;
+            padding: 2px;
+        }
+        .picker-btn {
+            background: transparent;
+            border: none;
+            color: rgba(255,255,255,0.5);
+            padding: 0.28rem 0.7rem;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 0.78rem;
+            font-weight: 600;
+            font-family: monospace;
+            transition: all 0.15s;
+            white-space: nowrap;
+            line-height: 1.4;
+        }
+        .picker-btn.active {
+            background: rgba(255,255,255,0.15);
+            color: white;
+        }
+        .picker-btn:hover:not(.active) {
+            background: rgba(255,255,255,0.08);
+            color: rgba(255,255,255,0.8);
+        }
+        .picker-btn.exact-active {
+            background: rgba(52,211,153,0.25);
+            color: #6ee7b7;
+        }
+        .picker-btn.wildcard-active {
+            background: rgba(251,191,36,0.22);
+            color: #fcd34d;
+        }
+
         /* ── Footer ── */
         footer {
             text-align: center;
@@ -473,8 +623,19 @@
     </div>
 
     <div class="header-right">
-        <div class="client-name">Furniture Store</div>
-        <div class="client-sub">Product Search Demo · database: Furniture</div>
+        <a class="db-status" id="dbStatus" href="#" target="_blank" rel="noopener noreferrer" title="Open RavenDB Studio">
+            <span class="status-dot checking" id="statusDot"></span>
+            <div class="db-status-info">
+                <div class="db-status-main" id="statusText">Checking…</div>
+                <div class="db-status-sub" id="statusSub">RavenDB · Furniture</div>
+            </div>
+            <span class="db-status-arrow">↗</span>
+        </a>
+        <div class="header-divider"></div>
+        <div>
+            <div class="client-name">Furniture Store</div>
+            <div class="client-sub">Product Search Demo · database: Furniture</div>
+        </div>
     </div>
 </header>
 
@@ -487,7 +648,10 @@
         <!-- Mode toggle -->
         <div class="mode-toggle">
             <button class="mode-btn active" id="btnKeyword">
-                🔤 Keyword Search
+                🔤 Full-text Search
+            </button>
+            <button class="mode-btn" id="btnFuzzy">
+                🔎 Fuzzy Search
             </button>
             <button class="mode-btn" id="btnVector">
                 🧠 Vector Search
@@ -504,6 +668,38 @@
             <span class="wildcard-hint" id="wildcardHint" style="display:none"></span>
             <button class="clear-btn" id="clearBtn" title="Clear">✕</button>
             <button class="search-btn" id="searchBtn">Search</button>
+        </div>
+
+        <!-- Fuzzy fuzziness slider — visible only in fuzzy mode -->
+        <div class="fuzzy-controls" id="fuzzyControls">
+            <label>Fuzziness:</label>
+            <input type="range" id="fuzzySlider" min="0.1" max="0.9" step="0.05" value="0.75">
+            <span class="fuzzy-val" id="fuzzyValue">0.75</span>
+            <span class="fuzzy-help">0.1 = loose &nbsp;·&nbsp; 0.9 = strict</span>
+            <div style="width:1px;height:16px;background:rgba(255,255,255,0.15);margin:0 0.1rem"></div>
+            <button class="picker-btn" id="btnFuzzyWildcard" title="Also match *term* substrings via search()">+ Wildcards</button>
+        </div>
+
+        <!-- Wildcard picker — visible only in full-text mode -->
+        <div class="search-options" id="wildcardPicker">
+            <label>Wildcards:</label>
+            <div class="picker-group">
+                <button class="picker-btn active" data-wc="both">*term*</button>
+                <button class="picker-btn" data-wc="right">term*</button>
+                <button class="picker-btn" data-wc="left">*term</button>
+                <button class="picker-btn" data-wc="none">term</button>
+            </div>
+            <span class="fuzzy-help">Controls how the term expands in search()</span>
+        </div>
+
+        <!-- Vector options — visible only in vector mode -->
+        <div class="search-options" id="vectorOptions">
+            <label>Mode:</label>
+            <div class="picker-group">
+                <button class="picker-btn active" id="btnVectorAnn">⚡ ANN</button>
+                <button class="picker-btn" id="btnVectorExact">🎯 Exact</button>
+            </div>
+            <span class="fuzzy-help">ANN uses HNSW index &nbsp;·&nbsp; Exact compares all vectors (slower, 100% recall)</span>
         </div>
     </div>
 </div>
@@ -553,6 +749,8 @@ limit 10 offset 0</div>
     <span class="footer-dot">·</span>
     <a href="https://ravendb.net/docs/article-page/latest/csharp/indexes/querying/searching" target="_blank">Full-Text Search Docs</a>
     <span class="footer-dot">·</span>
+    <a href="https://ravendb.net/docs/article-page/latest/csharp/client-api/session/querying/text-search/fuzzy-search" target="_blank">Fuzzy Search Docs</a>
+    <span class="footer-dot">·</span>
     <a href="https://ravendb.net/docs/article-page/latest/csharp/indexes/boosting" target="_blank">Boosting & Ranking Docs</a>
     <span class="footer-dot">·</span>
     <a href="https://docs.ravendb.net/7.1/ai-integration/vector-search/vector-search-using-dynamic-query/" target="_blank">Vector Search Docs</a>
@@ -564,7 +762,9 @@ limit 10 offset 0</div>
     // ─────────────────────────────────────────────
     const BASE_URL  = 'http://localhost:5500';
     const DATABASE  = 'Furniture';
-    const INDEX     = 'Products/ByRelevanceScore';
+    const INDEX        = 'Products/ByRelevanceScore';
+    const INDEX_LUCENE = 'Products/ByRelevanceScore-Lucene';
+    const RAVENDB_URL  = 'http://127.0.0.1:8724';   // direct URL for Studio link
     const PAGE_SIZE = 10;
 
     const ORDER_BY  = `order by IsOnPromotion desc,
@@ -583,7 +783,11 @@ limit 10 offset 0</div>
     let currentPage   = 1;
     let totalResults  = 0;
     let debounceTimer = null;
-    let searchMode    = 'keyword';   // 'keyword' | 'vector'
+    let searchMode    = 'keyword';   // 'keyword' | 'fuzzy' | 'vector'
+    let fuzzyFactor   = 0.75;
+    let wildcardMode  = 'both';      // 'both' | 'right' | 'left' | 'none'
+    let vectorExact   = false;
+    let fuzzyWildcard = false;       // also OR in search(Name, *term*)
 
     // ─────────────────────────────────────────────
     //  DESCRIPTION TOGGLE
@@ -598,37 +802,71 @@ limit 10 offset 0</div>
     }
 
     // ─────────────────────────────────────────────
+    //  WILDCARD HINT
+    // ─────────────────────────────────────────────
+    function updateWildcardHint(val) {
+        const hint = document.getElementById('wildcardHint');
+        if (searchMode === 'keyword' && val && wildcardMode !== 'none') {
+            const decorated = wildcardMode === 'both'  ? `*${val}*`
+                            : wildcardMode === 'right' ? `${val}*`
+                            :                            `*${val}`;
+            hint.textContent   = decorated;
+            hint.style.display = 'block';
+        } else {
+            hint.style.display = 'none';
+        }
+    }
+
+    // ─────────────────────────────────────────────
     //  MODE SWITCH
     // ─────────────────────────────────────────────
     function setMode(mode) {
         searchMode = mode;
-        const isVector = mode === 'vector';
+        const isVector  = mode === 'vector';
+        const isFuzzy   = mode === 'fuzzy';
+        const isKeyword = mode === 'keyword';
 
         // Toggle buttons
-        document.getElementById('btnKeyword').classList.toggle('active', !isVector);
+        document.getElementById('btnKeyword').classList.toggle('active', isKeyword);
+        document.getElementById('btnFuzzy').classList.toggle('active',   isFuzzy);
         document.getElementById('btnVector').classList.toggle('active',   isVector);
 
         // Search bar visual
         document.getElementById('searchWrap').classList.toggle('vector-mode', isVector);
+        document.getElementById('searchWrap').classList.toggle('fuzzy-mode',  isFuzzy);
+
+        // Per-mode option panels
+        document.getElementById('fuzzyControls').classList.toggle('visible',  isFuzzy);
+        document.getElementById('wildcardPicker').classList.toggle('visible', isKeyword);
+        document.getElementById('vectorOptions').classList.toggle('visible',  isVector);
+
+        // Reset fuzzy wildcard toggle when leaving fuzzy mode
+        if (!isFuzzy && fuzzyWildcard) {
+            fuzzyWildcard = false;
+            document.getElementById('btnFuzzyWildcard').classList.remove('active', 'wildcard-active');
+        }
 
         // Placeholder
         document.getElementById('searchInput').placeholder = isVector
             ? 'Describe what you\'re looking for…'
-            : 'Type to search products…';
+            : isFuzzy
+                ? 'Type to search (tolerates typos)…'
+                : 'Type to search products…';
 
         // Hero subtitle
         document.getElementById('heroSub').innerHTML = isVector
             ? `Semantic similarity search using built-in embeddings &nbsp;·&nbsp; <code style="color:#a78bfa">embedding.text_i8</code> &nbsp;·&nbsp; <span style="color:#a78bfa">RavenDB 7.0+</span>`
-            : `Ranking by: Promotion · Sales (6m) · Views · Stock · Newness &nbsp;·&nbsp; Index: <code style="color:#a78bfa">Products/ByRelevanceScore</code>`;
+            : isFuzzy
+                ? `Approximate match with Levenshtein distance &nbsp;·&nbsp; <code style="color:#fbbf24">fuzzy(Name = "term", factor)</code> &nbsp;·&nbsp; tolerates typos &amp; misspellings`
+                : `Ranking by: Promotion · Sales (6m) · Views · Stock · Newness &nbsp;·&nbsp; Index: <code style="color:#a78bfa">Products/ByRelevanceScore</code>`;
 
-        // Wildcard hint — only relevant in keyword mode
-        const val  = document.getElementById('searchInput').value.trim();
-        const hint = document.getElementById('wildcardHint');
-        hint.style.display = (!isVector && val) ? 'block' : 'none';
+        // Wildcard hint — keyword mode only, respects wildcardMode
+        updateWildcardHint(document.getElementById('searchInput').value.trim());
 
-        // Re-run query in new mode
+        // Re-run query in new mode, focus search field
         currentPage = 1;
         load();
+        document.getElementById('searchInput').focus();
     }
 
     // ─────────────────────────────────────────────
@@ -636,11 +874,11 @@ limit 10 offset 0</div>
     // ─────────────────────────────────────────────
     function highlightRql(rql) {
         return rql
-            .replace(/\b(from index|from|where|search|vector\.search|order by|as long|as double|as alphaNumeric|desc|asc|select|limit|offset)\b/gi,
+            .replace(/\b(from index|from|where|search|fuzzy|vector\.search|order by|as long|as double|as alphaNumeric|desc|asc|select|limit|offset)\b/gi,
                      m => `<span class="hl">${m}</span>`)
             .replace(/(embedding\.text_i8|embedding\.text)/g,
                      m => `<span style="color:#a78bfa;font-weight:bold">${m}</span>`)
-            .replace(/(\*[^*\n]+\*)/g,
+            .replace(/(\*[\w]+\*|\*[\w]+|[\w]+\*)/g,
                      m => `<span style="color:#fbbf24">${m}</span>`)
             .replace(/(\d+\.\d+)/g,
                      m => `<span style="color:#6ee7b7">${m}</span>`)
@@ -661,18 +899,45 @@ limit 10 offset 0</div>
 
         if (searchMode === 'vector' && term) {
             // ── Vector search ──────────────────────────────────────
-            rql         = `from index '${INDEX}' where vector.search(NameVector, $term, 0.75, 20) ${ORDER_BY} ${SELECT}`;
-            displayRql  = `from index '${INDEX}'\nwhere vector.search(NameVector, "${term}", 0.75, 20)\n${ORDER_BY}\n${SELECT}\n${limitClause}`;
+            const vsArgs = vectorExact ? '' : ', 0.75, 20';
+            rql         = `from index '${INDEX}' where vector.search(NameVector, $term${vsArgs}) ${ORDER_BY} ${SELECT}`;
+            displayRql  = `from index '${INDEX}'\nwhere vector.search(NameVector, "${term}"${vsArgs})\n${ORDER_BY}\n${SELECT}\n${limitClause}`;
             queryParams = { term };
 
+        } else if (searchMode === 'fuzzy' && term) {
+            // ── Fuzzy search ───────────────────────────────────────
+            // fuzzy() handles typos on individual tokens.
+            // search(Name) handles hyphenated/spaced variants ("furni-pro" → ["furni","pro"]).
+            // search(NameVariants) handles merged variants ("furnipro" → token "furnipro").
+            if (fuzzyWildcard) {
+                rql        = `from index '${INDEX_LUCENE}' where fuzzy(Name = $term, ${fuzzyFactor}) or fuzzy(NameVariants = $term, ${fuzzyFactor}) or search(Name, $wcTerm) or search(NameVariants, $wcTerm) ${ORDER_BY} ${SELECT}`;
+                displayRql = `from index '${INDEX_LUCENE}'\nwhere fuzzy(Name = "${term}", ${fuzzyFactor})\n   or fuzzy(NameVariants = "${term}", ${fuzzyFactor})\n   or search(Name, "*${term}*")\n   or search(NameVariants, "*${term}*")\n${ORDER_BY}\n${SELECT}\n${limitClause}`;
+                queryParams = { term, wcTerm: `*${term}*` };
+            } else {
+                rql        = `from index '${INDEX_LUCENE}' where fuzzy(Name = $term, ${fuzzyFactor}) or fuzzy(NameVariants = $term, ${fuzzyFactor}) or search(Name, $term) or search(NameVariants, $term) ${ORDER_BY} ${SELECT}`;
+                displayRql = `from index '${INDEX_LUCENE}'\nwhere fuzzy(Name = "${term}", ${fuzzyFactor})\n   or fuzzy(NameVariants = "${term}", ${fuzzyFactor})\n   or search(Name, "${term}")\n   or search(NameVariants, "${term}")\n${ORDER_BY}\n${SELECT}\n${limitClause}`;
+                queryParams = { term };
+            }
+
         } else if (searchMode === 'keyword' && term) {
-            // ── Keyword search ─────────────────────────────────────
-            rql         = `from index '${INDEX}' where search(Name, $term) ${ORDER_BY} ${SELECT}`;
-            displayRql  = `from index '${INDEX}'\nwhere search(Name, "*${term}*")\n${ORDER_BY}\n${SELECT}\n${limitClause}`;
-            queryParams = { term: `*${term}*` };
+            // ── Full-text search ───────────────────────────────────
+            // search(NameVariants) catches merged variants like "furnipro" → token "furnipro"
+            const decorated = wildcardMode === 'both'  ? `*${term}*`
+                            : wildcardMode === 'right' ? `${term}*`
+                            : wildcardMode === 'left'  ? `*${term}`
+                            :                            term;
+            rql         = `from index '${INDEX}' where search(Name, $term) or search(NameVariants, $term) ${ORDER_BY} ${SELECT}`;
+            displayRql  = `from index '${INDEX}'\nwhere search(Name, "${decorated}")\n   or search(NameVariants, "${decorated}")\n${ORDER_BY}\n${SELECT}\n${limitClause}`;
+            queryParams = { term: decorated };
+
+        } else if (searchMode === 'fuzzy') {
+            // ── Fuzzy, no term — show all ranked from Lucene index ─
+            rql         = `from index '${INDEX_LUCENE}' ${ORDER_BY} ${SELECT}`;
+            displayRql  = `from index '${INDEX_LUCENE}'\n${ORDER_BY}\n${SELECT}\n${limitClause}`;
+            queryParams = {};
 
         } else {
-            // ── No term — show all ranked ──────────────────────────
+            // ── No term — show all ranked (keyword / vector) ───────
             rql         = `from index '${INDEX}' ${ORDER_BY} ${SELECT}`;
             displayRql  = `from index '${INDEX}'\n${ORDER_BY}\n${SELECT}\n${limitClause}`;
             queryParams = {};
@@ -705,7 +970,9 @@ limit 10 offset 0</div>
         if (!results.length) {
             const msg = searchMode === 'vector'
                 ? 'No semantically similar products found. Try a broader description.'
-                : 'No products found for this search.';
+                : searchMode === 'fuzzy'
+                    ? 'No fuzzy matches found. Try lowering the fuzziness factor or a different term.'
+                    : 'No products found for this search.';
             document.getElementById('tableWrap').innerHTML =
                 `<div class="state-box"><div class="icon">🔍</div><p>${msg}</p></div>`;
             return;
@@ -776,17 +1043,42 @@ limit 10 offset 0</div>
     }
 
     function renderError(err) {
+        const isFuzzyCoraxErr  = searchMode === 'fuzzy' &&
+            (err.message.includes("Fuzzy' is not supported") || err.message.includes("Method 'Fuzzy'"));
+        const isFuzzyNetworkErr = searchMode === 'fuzzy' &&
+            (err.message === 'Failed to fetch' || err.message.includes('NetworkError') || err.message.includes('network'));
         const isVectorErr = searchMode === 'vector' &&
             (err.message.includes('7.0') || err.message.includes('vector') || err.message.includes('400'));
+
+        let title, detail;
+        if (isFuzzyNetworkErr) {
+            title  = '⚠️ Could not reach the Lucene index';
+            detail = `Connection dropped before RavenDB returned a response. Most likely causes:<br><br>
+                1. The index <code>${INDEX_LUCENE}</code> doesn't exist — verify the <strong>exact name and casing</strong> in Studio<br>
+                2. The index exists but hasn't finished building yet — check Studio for a progress bar<br>
+                3. The index has an error (e.g. <code>Name</code> field not set to <strong>Search</strong> in Fields tab)`;
+        } else if (isFuzzyCoraxErr) {
+            title  = '⚠️ Fuzzy search requires a Lucene-based index';
+            detail = `The <strong>Corax</strong> search engine does not support <code>fuzzy()</code>.<br><br>
+                To enable fuzzy search, create a dedicated index in <strong>RavenDB Studio → Indexes → New Index</strong>
+                and set <strong>Search Engine = Lucene</strong>. Use this map:<br><br>
+                <code>map('Products', p => ({ Name: p.Name, PricePerUnit: p.PricePerUnit,<br>
+                &nbsp;&nbsp;UnitsInStock: p.UnitsInStock, CreatedAt: p.CreatedAt,<br>
+                &nbsp;&nbsp;IsOnPromotion: p.IsOnPromotion, ViewCount: p.ViewCount, SoldLast6Months: p.SoldLast6Months }))</code><br><br>
+                💡 <strong>Tip:</strong> Vector Search runs on Corax and handles typos semantically — try it for approximate matching!`;
+        } else if (isVectorErr) {
+            title  = '⚠️ Vector search error';
+            detail = `${err.message}<br><br>Vector search requires <strong>RavenDB 7.0+</strong>. Check that your server supports <code>vector.search()</code> and <code>embedding.text_i8()</code>.`;
+        } else {
+            title  = '⚠️ Could not reach RavenDB';
+            detail = `${err.message}<br><br>
+                1. RavenDB running at <code>${BASE_URL}</code> with database <code>${DATABASE}</code><br>
+                2. Proxy server running — restart <code>start-demo.bat</code>`;
+        }
+
         document.getElementById('tableWrap').innerHTML = `
             <div class="error-box">
-                <strong>⚠️ ${isVectorErr ? 'Vector search error' : 'Could not reach RavenDB'}</strong>
-                ${err.message}<br><br>
-                ${isVectorErr
-                    ? 'Vector search requires <strong>RavenDB 7.0+</strong>. Check that your server version supports <code>vector.search()</code> and <code>embedding.text_i8()</code>.'
-                    : `1. RavenDB running at <code>${BASE_URL}</code> with database <code>${DATABASE}</code><br>
-                       2. Proxy server running — restart <code>start-demo.bat</code>`
-                }
+                <strong>${title}</strong><br><br>${detail}
             </div>`;
     }
 
@@ -798,10 +1090,13 @@ limit 10 offset 0</div>
 
         const loadMsg = searchMode === 'vector'
             ? '🧠 Running vector search…'
-            : '⏳ Querying RavenDB…';
+            : searchMode === 'fuzzy'
+                ? '🔎 Running fuzzy search…'
+                : '⏳ Querying RavenDB…';
+        const loadIcon = searchMode === 'vector' ? '🧠' : searchMode === 'fuzzy' ? '🔎' : '⏳';
 
         document.getElementById('tableWrap').innerHTML =
-            `<div class="state-box"><div class="icon">${searchMode === 'vector' ? '🧠' : '⏳'}</div><p>${loadMsg}</p></div>`;
+            `<div class="state-box"><div class="icon">${loadIcon}</div><p>${loadMsg}</p></div>`;
         document.getElementById('resultsMeta').textContent = '…';
 
         try {
@@ -811,7 +1106,9 @@ limit 10 offset 0</div>
 
             renderTable(data.Results ?? []);
 
-            const modeLabel = searchMode === 'vector' ? '🧠 vector' : '🔤 keyword';
+            const modeLabel = searchMode === 'vector' ? `🧠 vector (${vectorExact ? 'exact' : 'ANN'})`
+                            : searchMode === 'fuzzy'   ? '🔎 fuzzy'
+                            :                            '🔤 full-text';
             document.getElementById('resultsMeta').innerHTML =
                 `<strong>${totalResults.toLocaleString()}</strong> result${totalResults !== 1 ? 's' : ''} &nbsp;·&nbsp; ${data.DurationInMs ?? 0} ms &nbsp;·&nbsp; ${modeLabel}`;
 
@@ -866,19 +1163,61 @@ limit 10 offset 0</div>
     //  EVENTS
     // ─────────────────────────────────────────────
     document.getElementById('btnKeyword').addEventListener('click', () => setMode('keyword'));
+    document.getElementById('btnFuzzy').addEventListener('click',   () => setMode('fuzzy'));
     document.getElementById('btnVector').addEventListener('click',  () => setMode('vector'));
 
-    document.getElementById('searchInput').addEventListener('input', (e) => {
-        const val  = e.target.value.trim();
-        const hint = document.getElementById('wildcardHint');
+    document.getElementById('fuzzySlider').addEventListener('input', (e) => {
+        fuzzyFactor = parseFloat(e.target.value);
+        document.getElementById('fuzzyValue').textContent = fuzzyFactor.toFixed(2);
+        clearTimeout(debounceTimer);
+        currentPage   = 1;
+        debounceTimer = setTimeout(load, 350);
+    });
 
-        // Wildcard hint only visible in keyword mode
-        if (searchMode === 'keyword' && val) {
-            hint.textContent   = `*${val}*`;
-            hint.style.display = 'block';
-        } else {
-            hint.style.display = 'none';
-        }
+    document.querySelectorAll('#wildcardPicker .picker-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            wildcardMode = btn.dataset.wc;
+            document.querySelectorAll('#wildcardPicker .picker-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            updateWildcardHint(document.getElementById('searchInput').value.trim());
+            clearTimeout(debounceTimer);
+            currentPage   = 1;
+            debounceTimer = setTimeout(load, 350);
+        });
+    });
+
+    document.getElementById('btnVectorAnn').addEventListener('click', () => {
+        vectorExact = false;
+        document.getElementById('btnVectorAnn').classList.add('active');
+        document.getElementById('btnVectorExact').classList.remove('active');
+        document.getElementById('btnVectorExact').classList.remove('exact-active');
+        clearTimeout(debounceTimer);
+        currentPage   = 1;
+        debounceTimer = setTimeout(load, 350);
+    });
+
+    document.getElementById('btnVectorExact').addEventListener('click', () => {
+        vectorExact = true;
+        document.getElementById('btnVectorExact').classList.add('active');
+        document.getElementById('btnVectorExact').classList.add('exact-active');
+        document.getElementById('btnVectorAnn').classList.remove('active');
+        clearTimeout(debounceTimer);
+        currentPage   = 1;
+        debounceTimer = setTimeout(load, 350);
+    });
+
+    document.getElementById('btnFuzzyWildcard').addEventListener('click', () => {
+        fuzzyWildcard = !fuzzyWildcard;
+        document.getElementById('btnFuzzyWildcard').classList.toggle('active', fuzzyWildcard);
+        document.getElementById('btnFuzzyWildcard').classList.toggle('wildcard-active', fuzzyWildcard);
+        clearTimeout(debounceTimer);
+        currentPage   = 1;
+        debounceTimer = setTimeout(load, 350);
+    });
+
+    document.getElementById('searchInput').addEventListener('input', (e) => {
+        const val = e.target.value.trim();
+        updateWildcardHint(val);
 
         document.getElementById('clearBtn').classList.toggle('visible', val.length > 0);
         clearTimeout(debounceTimer);
@@ -914,9 +1253,52 @@ limit 10 offset 0</div>
     });
 
     // ─────────────────────────────────────────────
+    //  CONNECTION STATUS
+    // ─────────────────────────────────────────────
+    async function checkHealth() {
+        const dot    = document.getElementById('statusDot');
+        const text   = document.getElementById('statusText');
+        const sub    = document.getElementById('statusSub');
+        const badge  = document.getElementById('dbStatus');
+
+        dot.className = 'status-dot checking';
+        text.textContent = 'Checking…';
+
+        try {
+            const res = await fetch(`${BASE_URL}/databases/${DATABASE}/stats`, {
+                signal: AbortSignal.timeout(5000)
+            });
+
+            if (res.ok) {
+                const data = await res.json();
+                const docs = (data.CountOfDocuments ?? 0).toLocaleString();
+                dot.className    = 'status-dot online';
+                text.textContent = 'RavenDB Connected';
+                sub.textContent  = `${DATABASE} · ${docs} docs`;
+                badge.href       = RAVENDB_URL;
+                badge.classList.remove('no-studio');
+            } else {
+                dot.className    = 'status-dot warning';
+                text.textContent = `HTTP ${res.status}`;
+                sub.textContent  = 'Database error';
+                badge.href       = RAVENDB_URL;
+                badge.classList.remove('no-studio');
+            }
+        } catch (_) {
+            dot.className    = 'status-dot offline';
+            text.textContent = 'RavenDB Offline';
+            sub.textContent  = 'Cannot reach server';
+            badge.href       = '#';
+            badge.classList.add('no-studio');
+        }
+    }
+
+    // ─────────────────────────────────────────────
     //  INIT
     // ─────────────────────────────────────────────
-    load();
+    setMode('keyword');
+    checkHealth();
+    setInterval(checkHealth, 30000);
 </script>
 
 </body>

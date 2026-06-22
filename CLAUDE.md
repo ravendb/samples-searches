@@ -15,7 +15,7 @@ Open http://localhost:5500
 ---
 
 ## RavenDB
-- URL: `http://127.0.0.1:8010`
+- URL: `http://127.0.0.1:8724`
 - Database: `Furniture`
 - ~77 products (Northwind-style sample data, patched with extra fields)
 - Proxy strips `Origin` + `Referer` headers to bypass RavenDB's CSRF guard

@@ -1,51 +1,237 @@
-# RavenDB — AI-Powered Product Search Demo
+# RavenDB — Product Search Demo
 
-A self-contained demo that shows **full-text keyword search** and **vector (semantic) search** running against a RavenDB database, with relevance-score ranking built entirely inside a RavenDB index.
+A self-contained demo that showcases **three distinct search strategies** — full-text, fuzzy, and vector — running against a RavenDB furniture product catalog, with business-relevance ranking built entirely inside a RavenDB index.
 
 ---
 
-## What this demo does
+## Purpose
 
-The demo lets you search a furniture product catalog two ways, toggled by a pill at the top of the search bar:
+This demo is designed to illustrate how RavenDB handles different real-world search requirements in a single application, without any external search service. It shows:
 
-| Mode | How it works |
-|------|-------------|
-| **Keyword Search** | `search(Name, "*term*")` — wildcard full-text search on the product name |
-| **Vector Search** | `vector.search(NameVector, "term", 0.75, 20)` — semantic similarity using built-in `embedding.text_i8` embeddings (RavenDB 7.0+) |
+- How **full-text search** (`search()`) gives precise, token-based matching with wildcard control
+- How **fuzzy search** (`fuzzy()`) tolerates typos and misspellings using Levenshtein distance
+- How **vector search** (`vector.search()`) understands meaning, not just words, using built-in embeddings
+- How a **relevance score** computed inside the index can blend business signals (promotions, sales, stock) with search results
+- How `NameVariants` — a hyphen-stripped field — makes all three modes robust to brand-name formatting variants like `furni-pro`, `furni pro`, and `furnipro`
 
-Both modes return results ranked by a **RelevanceScore** computed inside the index:
+---
+
+## Search Modes
+
+### Full-text Search (`search()`)
+
+Uses RavenDB's **Corax** engine. The standard analyzer tokenizes both the document and the query on whitespace and punctuation, then matches tokens.
+
+**What it's good for:** exact or wildcard matches on known words; structured catalog searches where users know product names.
+
+**Wildcard options:**
+
+| Picker | Query sent | Matches |
+|--------|-----------|---------|
+| `*term*` | `search(Name, "*sofa*")` | any token containing "sofa" |
+| `term*` | `search(Name, "sofa*")` | tokens starting with "sofa" |
+| `*term` | `search(Name, "*sofa")` | tokens ending with "sofa" |
+| `term` | `search(Name, "sofa")` | exact token match |
+
+**RQL example:**
+```sql
+from index 'Products/ByRelevanceScore'
+where search(Name, "*sofa*") or search(NameVariants, "*sofa*")
+order by IsOnPromotion desc, SoldLast6Months as long desc,
+         ViewCount as long desc, UnitsInStock as long desc,
+         CreatedAt as alphaNumeric desc
+select Name, CategoryName, Description, PricePerUnit, UnitsInStock,
+       CreatedAt, IsOnPromotion, ViewCount, SoldLast6Months, RelevanceScore
+limit 10 offset 0
+```
+
+---
+
+### Fuzzy Search (`fuzzy()`)
+
+Uses a dedicated **Lucene** index (`Products/ByRelevanceScore-Lucene`). Lucene is required because Corax does not support `fuzzy()`.
+
+Applies **Levenshtein distance** between the query term and each indexed token. A `factor` between 0.0 and 1.0 controls strictness:
 
 ```
+similarity = 1 - (editDistance / maxLength)
+```
+
+A factor of `0.75` means at most 25% of the characters can differ.
+
+**What it's good for:** tolerating user typos, misspellings, and phonetic variations — when users know roughly what they want but may not spell it correctly.
+
+**Fuzziness slider:** drag toward 0.1 for loose matching (more results, less precise), toward 0.9 for strict matching (fewer results, closer to exact).
+
+**`+ Wildcards` toggle:** when enabled, adds `search(Name, *term*)` and `search(NameVariants, *term*)` clauses alongside the fuzzy clauses, catching substring matches that fall outside the edit-distance threshold.
+
+**RQL example (without wildcards):**
+```sql
+from index 'Products/ByRelevanceScore-Lucene'
+where fuzzy(Name = "sofe", 0.75)
+   or fuzzy(NameVariants = "sofe", 0.75)
+   or search(Name, "sofe")
+   or search(NameVariants, "sofe")
+order by IsOnPromotion desc, SoldLast6Months as long desc,
+         ViewCount as long desc, UnitsInStock as long desc,
+         CreatedAt as alphaNumeric desc
+select Name, CategoryName, Description, PricePerUnit, UnitsInStock,
+       CreatedAt, IsOnPromotion, ViewCount, SoldLast6Months, RelevanceScore
+limit 10 offset 0
+```
+
+> **Why `fuzzy()` fails on hyphenated terms without `NameVariants`:**
+> `fuzzy(Name = "furni-pro", 0.75)` treats `"furni-pro"` as a single 9-character token and compares it against the indexed tokens `"furni"` (5 chars) and `"pro"` (3 chars). The similarity scores are ~0.56 and ~0.33 — both below 0.75. The `search(Name, ...)` fallback in the same query pre-tokenizes the query, giving the correct result.
+
+---
+
+### Vector Search (`vector.search()`)
+
+Uses RavenDB's **Corax** engine with `embedding.text_i8` — a built-in text embedding that runs through a configured AI connection string. Requires **RavenDB 7.0+**.
+
+Instead of matching tokens, it converts the query into a vector and finds documents whose `NameVector` embedding is geometrically close in the embedding space.
+
+**What it's good for:** natural-language descriptions, intent-based queries, semantic synonyms, and searches where the user doesn't know the exact product name.
+
+**ANN vs Exact toggle:**
+
+| Mode | RQL | Behaviour |
+|------|-----|-----------|
+| **ANN** (Approximate Nearest Neighbour) | `vector.search(NameVector, $term, 0.75, 20)` | HNSW graph traversal — fast, threshold 0.75, 20 candidates |
+| **Exact** | `vector.search(NameVector, $term)` | Linear scan across all vectors — slower, no threshold |
+
+**RQL example (ANN):**
+```sql
+from index 'Products/ByRelevanceScore'
+where vector.search(NameVector, "comfortable seating for a living room", 0.75, 20)
+order by IsOnPromotion desc, SoldLast6Months as long desc,
+         ViewCount as long desc, UnitsInStock as long desc,
+         CreatedAt as alphaNumeric desc
+select Name, CategoryName, Description, PricePerUnit, UnitsInStock,
+       CreatedAt, IsOnPromotion, ViewCount, SoldLast6Months, RelevanceScore
+limit 10 offset 0
+```
+
+---
+
+## Relevance Ranking
+
+All three modes return results ordered by the same business-relevance signals, computed inside the index at index time:
+
+```javascript
 RelevanceScore = (IsOnPromotion ? 500 : 0)
-               + ViewCount        × 0.10
-               + UnitsInStock     × 2.0
-               + SoldLast6Months  × 3.0
+               + (ViewCount        || 0) * 0.10
+               + (UnitsInStock     || 0) * 2.0
+               + (SoldLast6Months  || 0) * 3.0
 ```
 
-Results are then sorted by: `IsOnPromotion desc → SoldLast6Months desc → ViewCount desc → UnitsInStock desc → CreatedAt desc`.
+Sort order: `IsOnPromotion desc → SoldLast6Months desc → ViewCount desc → UnitsInStock desc → CreatedAt desc`
 
-### What you'll see in the UI
+This means promoted, popular, and well-stocked products surface first — independent of how the search was performed.
 
-- **Live RQL panel** — the exact RavenDB Query Language sent on every keystroke, syntax-highlighted
-- **Wildcard hint** — shows the `*term*` expansion in keyword mode
-- **Ranking signal badges** — Promotion · Sales 6m · Views · Stock · Newness
-- **Expandable description rows** — click ▶ on any row to reveal the product description
-- **Server-side pagination** — Prev/Next + numbered pages with ellipsis, "Showing X–Y of Z"
-- **PROMO badge** — promoted products highlighted in purple
+---
+
+## The `NameVariants` Field
+
+Both indexes include a `NameVariants` field that stores the product name with hyphens removed:
+
+```javascript
+NameVariants: p.Name.replace(/-/g, '')
+// "Furni-Pro 'Elegance' Dining Table" → "FurniPro 'Elegance' Dining Table"
+// Lucene tokens: ["furnipro", "elegance", "dining", "table"]
+```
+
+This solves the brand-name separator problem. The standard analyzer splits `"Furni-Pro"` into tokens `["furni", "pro"]` from the `Name` field, but the merged spelling `"furnipro"` only appears as a token in `NameVariants`. Every query in every mode searches both fields so all three variants work:
+
+| User types | Matches via |
+|------------|-------------|
+| `furni-pro` | `search(Name)` — tokenizes to `["furni", "pro"]` |
+| `furni pro` | `search(Name)` — same tokens |
+| `furnipro` | `search(NameVariants)` — matches the `"furnipro"` token |
+| `furnipru` (typo) | `fuzzy(NameVariants = "furnipru", 0.75)` — similarity vs `"furnipro"` = 0.875 |
+
+---
+
+## Demo Walkthrough
+
+### Setup check
+Open the demo and confirm the **top-right status badge** shows "RavenDB Connected" with the document count. A green dot means the database is reachable and indexed. Clicking the badge opens RavenDB Studio.
+
+---
+
+### Full-text Search
+
+**Goal:** show precise, token-based matching with wildcard control.
+
+1. Switch to **Full-text Search** (default on load)
+2. Type `sofa` — observe results and the live RQL panel showing `search(Name, "*sofa*")`
+3. Change the wildcard picker to `term*` (right only) — RQL updates to `"sofa*"`, results narrow
+4. Change to `term` (none) — RQL shows exact match, fewer results
+5. Try `chair` then `chairs` — with `*term*` both return similar results; without wildcards, only exact tokens match
+6. Type `furni-pro` — note the RQL includes `or search(NameVariants, ...)` — both fields searched
+
+**Key message:** `search()` pre-tokenizes both the document and the query. `"Furni-Pro"` and `"furni pro"` produce the same tokens and return the same results. The wildcard picker gives precise control over how broadly to match.
+
+---
+
+### Fuzzy Search
+
+**Goal:** show Levenshtein distance tolerance and explain when fuzzy is the right tool.
+
+1. Switch to **Fuzzy Search**
+2. Type `sofa` — should return results; observe the RQL with `fuzzy(Name = "sofa", 0.75)`
+3. Type `sofe` (deliberate typo) — should still return sofas; edit distance = 1, similarity = 0.80 > 0.75
+4. Type `soffa` (double-f typo) — edit distance = 1, should still match
+5. Type `sfoa` (scrambled) — edit distance = 2 on a 4-char word, similarity = 0.50 — observe 0 results
+6. Drag the **Fuzziness** slider left to 0.45 — `sfoa` now matches; drag right to 0.9 — only very close matches survive
+7. Type `furni-pro` — observe **0 results** and read the RQL; explain why: `fuzzy()` treats `"furni-pro"` as one 9-char token, similarity vs `"furni"` ≈ 0.56, below threshold
+8. The `search(Name, ...)` and `search(NameVariants, ...)` clauses in the same query rescue the result — confirm by checking results do appear
+9. Enable **+ Wildcards** — observe the RQL gains `search(Name, "*furni-pro*")` and `search(NameVariants, "*furni-pro*")`; this catches substring matches that are beyond the fuzzy threshold
+
+**Key message:** fuzzy is for character-level typos within a single token. It does not pre-tokenize the query. For hyphenated or multi-word brand names, the `search()` fallbacks in the combined query are what produce the result.
+
+---
+
+### Vector Search
+
+**Goal:** show semantic understanding — finding products by meaning, not keywords.
+
+1. Switch to **Vector Search**
+2. Type `comfortable seating` — returns sofas and chairs even though neither word is in many product names
+3. Type `place to sleep` — may return beds or loungers
+4. Type `storage` — returns shelving, cabinets, wardrobes based on semantic proximity
+5. Type `furnipro` — returns "Furni-Pro" products even though the token doesn't exist; the embedding model normalises the spelling
+6. Switch between **ANN** and **Exact** — observe the RQL difference; ANN adds `, 0.75, 20` (threshold + candidates); Exact does a full linear scan
+7. Try a long natural-language phrase: `"modern dining furniture for a small apartment"` — observe how results cluster around relevant categories
+
+**Key message:** vector search doesn't match tokens — it matches meaning. It handles spelling variants, synonyms, and intent naturally. The trade-off is that it requires an AI connection string and RavenDB 7.0+, and it can surface unexpected results when the semantic space is ambiguous.
+
+---
+
+### Comparing modes side-by-side
+
+Try the same query in all three modes to illustrate the differences:
+
+| Query | Full-text | Fuzzy | Vector |
+|-------|-----------|-------|--------|
+| `sofa` | exact token match | same + typo tolerance | semantic — may return "couch", "seating" |
+| `sofe` | 0 results | matches "sofa" | likely matches "sofa" via embedding |
+| `comfortable` | 0 results (not a token in Names) | 0 results | returns results by meaning |
+| `furnipro` | found via NameVariants | found via fuzzy + NameVariants | found via embedding |
 
 ---
 
 ## Prerequisites
 
 - [Node.js](https://nodejs.org) (any LTS version)
-- RavenDB running locally on `http://127.0.0.1:8010`
+- RavenDB running locally on `http://127.0.0.1:8724`
 - A database named **`Furniture`** with the dump imported (see below)
 
 ---
 
 ## 1. Import the database dump
 
-1. Open **RavenDB Studio** → `http://127.0.0.1:8010`
+1. Open **RavenDB Studio** → `http://127.0.0.1:8724`
 2. Create a new database named **`Furniture`**
 3. Go to **Tasks → Import Data → From file**
 4. Select `dump/Dump of furniture.ravendbdump`
@@ -53,9 +239,65 @@ Results are then sorted by: `IsOnPromotion desc → SoldLast6Months desc → Vie
 
 ---
 
-## 2. Configure the AI Connection String
+## 2. Create the Lucene index
 
-Vector search uses RavenDB's built-in embedding pipeline, which requires an AI connection string pointing to a chat-capable LLM.
+The fuzzy search mode requires a second index using the **Lucene** search engine. Create it manually in RavenDB Studio:
+
+1. Go to **Indexes → New Index**
+2. Set the name to `Products/ByRelevanceScore-Lucene`
+3. Set the search engine to **Lucene**
+4. Paste the map function below
+5. In the **Fields** tab, set `Name` and `NameVariants` → **Indexing: Search**
+6. Save and wait for indexing to complete
+
+**Map function (same logic as the Corax index, without `NameVector`):**
+
+```javascript
+map('Products', function(p) {
+    var cat = load(p.Category, 'Categories');
+    var score =
+        (p.IsOnPromotion        ? 500 : 0) +
+        ((p.ViewCount        || 0) * 0.10) +
+        ((p.UnitsInStock     || 0) * 2.0)  +
+        ((p.SoldLast6Months  || 0) * 3.0);
+    return {
+        Name:            p.Name,
+        NameVariants:    p.Name.replace(/-/g, ''),
+        CategoryName:    cat != null ? cat.Name : '',
+        Description:     p.Description || '',
+        PricePerUnit:    p.PricePerUnit,
+        UnitsInStock:    p.UnitsInStock,
+        CreatedAt:       p.CreatedAt,
+        IsOnPromotion:   p.IsOnPromotion,
+        ViewCount:       p.ViewCount,
+        SoldLast6Months: p.SoldLast6Months,
+        RelevanceScore:  score
+    };
+});
+```
+
+---
+
+## 3. Add `NameVariants` to the Corax index
+
+Edit the existing `Products/ByRelevanceScore` index to add the `NameVariants` field:
+
+```javascript
+return {
+    Name:            p.Name,
+    NameVariants:    p.Name.replace(/-/g, ''),   // ← add this line
+    NameVector:      createVector(p.Name),
+    // ... rest of fields unchanged
+};
+```
+
+In the **Fields** tab, set `NameVariants` → **Indexing: Search**.
+
+---
+
+## 4. Configure the AI Connection String
+
+Vector search uses RavenDB's built-in embedding pipeline, which requires an AI connection string.
 
 1. In **RavenDB Studio**, go to **Manage Server → Integrations → AI Hub**
 2. Click **Add connection** and fill in:
@@ -71,15 +313,15 @@ Vector search uses RavenDB's built-in embedding pipeline, which requires an AI c
 
 3. Save and confirm the connection shows a green status
 
-> **Why `GenAI` / `genai`?** The `Products/ByRelevanceScore` index uses `createVector(p.Name)` which resolves the embedding call through this named connection. The identifier must match exactly — `genai` — or the index will fail to build the vector field.
+> **Why `genai`?** The `Products/ByRelevanceScore` index uses `createVector(p.Name)` which resolves through the named connection. The identifier must be exactly `genai` or the index will fail to build the vector field.
 
 ---
 
-## 3. Run the demo
+## 5. Run the demo
 
 **Double-click `start-demo.bat`** — it will:
 1. Check that Node.js is installed
-2. Ping RavenDB to confirm it's reachable
+2. Ping RavenDB to confirm it is reachable
 3. Start the CORS proxy on `http://localhost:5500`
 4. Open the demo in your default browser
 
@@ -99,64 +341,14 @@ node proxy.js
 | `search-demo.html` | Single-file demo UI (all CSS + JS inline) |
 | `proxy.js` | Node.js CORS proxy — serves the HTML and forwards API calls to RavenDB |
 | `start-demo.bat` | One-click launcher for Windows |
-| `dump/Dump of furniture.ravendbdump` | RavenDB database dump with sample data and index |
-
----
-
-## Index: `Products/ByRelevanceScore`
-
-Type: **JavaScript Map** | Search engine: **Corax**
-
-```javascript
-map('Products', function(p) {
-    var cat = load(p.Category, 'Categories');
-    var score =
-        (p.IsOnPromotion        ? 500 : 0) +
-        ((p.ViewCount        || 0) * 0.10) +
-        ((p.UnitsInStock     || 0) * 2.0)  +
-        ((p.SoldLast6Months  || 0) * 3.0);
-    return {
-        Name:            p.Name,
-        NameVector:      createVector(p.Name),   // vector field for semantic search
-        CategoryName:    cat != null ? cat.Name : '',
-        Description:     p.Description || '',
-        PricePerUnit:    p.PricePerUnit,
-        UnitsInStock:    p.UnitsInStock,
-        CreatedAt:       p.CreatedAt,
-        IsOnPromotion:   p.IsOnPromotion,
-        ViewCount:       p.ViewCount,
-        SoldLast6Months: p.SoldLast6Months,
-        RelevanceScore:  score
-    };
-});
-```
-
-The `NameVector` field uses `createVector(p.Name)` which maps to `embedding.text_i8` — RavenDB's built-in text embedding. No external ML service required.
-
----
-
-## RQL examples
-
-```sql
--- Keyword search
-from index 'Products/ByRelevanceScore'
-where search(Name, "*sofa*")
-order by IsOnPromotion desc, SoldLast6Months as long desc, ViewCount as long desc, UnitsInStock as long desc, CreatedAt as alphaNumeric desc
-select Name, CategoryName, Description, PricePerUnit, UnitsInStock, CreatedAt, IsOnPromotion, ViewCount, SoldLast6Months, RelevanceScore
-limit 10 offset 0
-
--- Vector search (RavenDB 7.0+)
-from index 'Products/ByRelevanceScore'
-where vector.search(NameVector, "comfortable living room seating", 0.75, 20)
-order by IsOnPromotion desc, SoldLast6Months as long desc, ViewCount as long desc, UnitsInStock as long desc, CreatedAt as alphaNumeric desc
-select Name, CategoryName, Description, PricePerUnit, UnitsInStock, CreatedAt, IsOnPromotion, ViewCount, SoldLast6Months, RelevanceScore
-limit 10 offset 0
-```
+| `dump/Dump of furniture.ravendbdump` | RavenDB database dump with sample data and the Corax index |
 
 ---
 
 ## Notes
 
 - Vector search requires **RavenDB 7.0+** with the Corax search engine
-- The proxy strips `Origin` and `Referer` headers to bypass RavenDB's CSRF guard — this is intentional for local demo use only
+- Fuzzy search requires the dedicated **Lucene** index — Corax does not support `fuzzy()`
+- The proxy strips `Origin` and `Referer` headers to bypass RavenDB's CSRF guard — intentional for local demo use only
 - `RelevanceScore` is returned as a stored string from the index; the UI parses it with `parseFloat()` before display
+- `IsOnPromotion` must sort without a type hint in Corax (`IsOnPromotion desc`, not `as long desc`)
