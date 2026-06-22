@@ -119,36 +119,160 @@ limit 10 offset 0
 All three modes return results ordered by the same business-relevance signals, computed inside the index at index time:
 
 ```javascript
-RelevanceScore = (IsOnPromotion ? 500 : 0)
-               + (ViewCount        || 0) * 0.10
-               + (UnitsInStock     || 0) * 2.0
-               + (SoldLast6Months  || 0) * 3.0
+var createdAt    = new Date(p.CreatedAt || '2020-01-01');
+var ageInDays    = (Date.now() - createdAt) / 86400000;
+var newnessScore = Math.max(0, 730 - ageInDays);   // decays to 0 after 2 years
+
+RelevanceScore = (IsOnPromotion    ? 500 : 0)
+               + ViewCount         * 0.10
+               + UnitsInStock      * 2.0
+               + SoldLast6Months   * 3.0
+               + newnessScore      * 1.5
 ```
+
+| Signal | Weight | Rationale |
+|--------|--------|-----------|
+| `IsOnPromotion` | +500 flat | Hard boost — promoted items always surface first |
+| `SoldLast6Months` | ×3.0 | Strongest continuous signal — proven demand |
+| `UnitsInStock` | ×2.0 | Availability — no point surfacing out-of-stock items |
+| `newnessScore` | ×1.5 | Decays linearly from 730 to 0 over 2 years — rewards recent arrivals |
+| `ViewCount` | ×0.10 | Weak signal — counts curiosity, not purchases |
 
 Sort order: `IsOnPromotion desc → SoldLast6Months desc → ViewCount desc → UnitsInStock desc → CreatedAt desc`
 
-This means promoted, popular, and well-stocked products surface first — independent of how the search was performed.
+This ranking is computed once at index time, not at query time, so it adds zero latency to any search — full-text, fuzzy, or vector.
 
 ---
 
-## The `NameVariants` Field
+## The Two Indexes
 
-Both indexes include a `NameVariants` field that stores the product name with hyphens removed:
+The demo uses two separate RavenDB indexes. They share the same map logic and scoring formula but differ in search engine and one key field.
+
+### Why two indexes?
+
+**Corax** is RavenDB's default search engine (7.0+). It supports `search()` and `vector.search()` but **does not support `fuzzy()`**. Fuzzy search requires **Lucene**, which is the older engine. Since an index is tied to a single search engine at creation time, there is no way to have all three capabilities in one index — so a dedicated Lucene index runs alongside the Corax one.
+
+| | `Products/ByRelevanceScore` | `Products/ByRelevanceScore-Lucene` |
+|---|---|---|
+| **Engine** | Corax | Lucene |
+| **Used for** | Full-text search, Vector search | Fuzzy search |
+| **`NameVector`** | ✅ `createVector(p.Name)` | ❌ omitted (not needed) |
+| **`fuzzy()` support** | ❌ | ✅ |
+| **`vector.search()` support** | ✅ | ❌ |
+
+---
+
+### `Products/ByRelevanceScore` (Corax)
 
 ```javascript
-NameVariants: p.Name.replace(/-/g, '')
-// "Furni-Pro 'Elegance' Dining Table" → "FurniPro 'Elegance' Dining Table"
-// Lucene tokens: ["furnipro", "elegance", "dining", "table"]
+map('Products', function(p) {
+    if (p.Name == "" || p.IsFurniture === false)
+        return;
+
+    var cat = load(p.Category, 'Categories');
+    var createdAt    = new Date(p.CreatedAt || '2020-01-01');
+    var ageInDays    = (Date.now() - createdAt) / 86400000;
+    var newnessScore = Math.max(0, 730 - ageInDays);
+
+    var score =
+        (p.IsOnPromotion   ? 500 : 0) +
+        (p.ViewCount        * 0.10)   +
+        (p.UnitsInStock     * 2.0)    +
+        (p.SoldLast6Months  * 3.0)    +
+        (newnessScore       * 1.5);
+
+    return {
+        Name:            p.Name,
+        NameVariants:    p.Name.replace(/-/g, ''),
+        NameVector:      createVector(p.Name),
+        CategoryName:    cat != null ? cat.Name : '',
+        Description:     p.Description || '',
+        PricePerUnit:    p.PricePerUnit,
+        UnitsInStock:    p.UnitsInStock,
+        CreatedAt:       p.CreatedAt,
+        IsOnPromotion:   p.IsOnPromotion,
+        ViewCount:       p.ViewCount,
+        SoldLast6Months: p.SoldLast6Months,
+        RelevanceScore:  score
+    };
+});
 ```
 
-This solves the brand-name separator problem. The standard analyzer splits `"Furni-Pro"` into tokens `["furni", "pro"]` from the `Name` field, but the merged spelling `"furnipro"` only appears as a token in `NameVariants`. Every query in every mode searches both fields so all three variants work:
+**Fields tab configuration:**
+
+| Field | Store | Full-Text Search | Indexing | Notes |
+|-------|-------|-----------------|----------|-------|
+| `NameVariants` | Inherit (No) | Yes | Search | Raven Standard Analyzer — enables `search(NameVariants, ...)` |
+| `NameVector` | No | — | — | Source: Text · Destination: Int8 — built-in `embedding.text_i8` |
+| `RelevanceScore` | **Yes** | No | Inherit (Default) | Must be stored to return via `SELECT` projection |
+| `CategoryName` | **Yes** | No | Inherit (Default) | Stored for `SELECT` — not used in search predicates |
+
+> `Name` does not need an explicit entry in the Fields tab — Corax indexes it automatically from the map output.
+
+---
+
+### `Products/ByRelevanceScore-Lucene` (Lucene)
+
+Same map logic as the Corax index, with `NameVector` removed (embeddings are only needed for vector search, which only runs on Corax):
+
+```javascript
+map('Products', function(p) {
+    if (p.Name == "" || p.IsFurniture === false)
+        return;
+
+    var cat = load(p.Category, 'Categories');
+    var createdAt    = new Date(p.CreatedAt || '2020-01-01');
+    var ageInDays    = (Date.now() - createdAt) / 86400000;
+    var newnessScore = Math.max(0, 730 - ageInDays);
+
+    var score =
+        (p.IsOnPromotion   ? 500 : 0) +
+        (p.ViewCount        * 0.10)   +
+        (p.UnitsInStock     * 2.0)    +
+        (p.SoldLast6Months  * 3.0)    +
+        (newnessScore       * 1.5);
+
+    return {
+        Name:            p.Name,
+        NameVariants:    p.Name.replace(/-/g, ''),
+        CategoryName:    cat != null ? cat.Name : '',
+        Description:     p.Description || '',
+        PricePerUnit:    p.PricePerUnit,
+        UnitsInStock:    p.UnitsInStock,
+        CreatedAt:       p.CreatedAt,
+        IsOnPromotion:   p.IsOnPromotion,
+        ViewCount:       p.ViewCount,
+        SoldLast6Months: p.SoldLast6Months,
+        RelevanceScore:  score
+    };
+});
+```
+
+**Fields tab configuration:**
+
+| Field | Store | Full-Text Search | Indexing | Notes |
+|-------|-------|-----------------|----------|-------|
+| `NameVariants` | Inherit (No) | Yes | Search | Raven Standard Analyzer — enables `fuzzy(NameVariants, ...)` and `search(NameVariants, ...)` |
+| `Name` | **Yes** | Yes | Search | Raven Standard Analyzer — must be stored explicitly in Lucene for `SELECT` projections |
+| `RelevanceScore` | **Yes** | No | Inherit (Default) | Must be stored to return via `SELECT` projection |
+| `CategoryName` | **Yes** | Yes | Search | Raven Standard Analyzer — stored and searchable |
+
+> Unlike Corax, Lucene requires fields used in `SELECT` projections to be **explicitly stored** in the Fields tab. Set `Store: Yes` on any field you want returned in results.
+
+---
+
+### The `NameVariants` field
+
+Both indexes include `NameVariants: p.Name.replace(/-/g, '')`. This solves the brand-name separator problem.
+
+The standard analyzer splits `"Furni-Pro"` on the hyphen into tokens `["furni", "pro"]`. The merged spelling `"furnipro"` doesn't exist in the `Name` token list — but after stripping hyphens, `"FurniPro"` produces token `"furnipro"` in `NameVariants`. Every query in every mode searches both fields:
 
 | User types | Matches via |
 |------------|-------------|
 | `furni-pro` | `search(Name)` — tokenizes to `["furni", "pro"]` |
 | `furni pro` | `search(Name)` — same tokens |
 | `furnipro` | `search(NameVariants)` — matches the `"furnipro"` token |
-| `furnipru` (typo) | `fuzzy(NameVariants = "furnipru", 0.75)` — similarity vs `"furnipro"` = 0.875 |
+| `furnipru` (typo) | `fuzzy(NameVariants = "furnipru", 0.75)` — similarity vs `"furnipro"` = 0.875 ✓ |
 
 ---
 
@@ -241,61 +365,18 @@ Try the same query in all three modes to illustrate the differences:
 
 ## 2. Create the Lucene index
 
-The fuzzy search mode requires a second index using the **Lucene** search engine. Create it manually in RavenDB Studio:
+The fuzzy search mode requires a dedicated Lucene index. The database dump includes it, but if you need to recreate it:
 
 1. Go to **Indexes → New Index**
-2. Set the name to `Products/ByRelevanceScore-Lucene`
-3. Set the search engine to **Lucene**
-4. Paste the map function below
-5. In the **Fields** tab, set `Name` and `NameVariants` → **Indexing: Search**
+2. Name: `Products/ByRelevanceScore-Lucene`
+3. Search engine: **Lucene**
+4. Paste the map function from the [Lucene index section](#productsbyrelevancescore-lucene-lucene) above
+5. In the **Fields** tab, configure as shown in the fields table for that index
 6. Save and wait for indexing to complete
 
-**Map function (same logic as the Corax index, without `NameVector`):**
-
-```javascript
-map('Products', function(p) {
-    var cat = load(p.Category, 'Categories');
-    var score =
-        (p.IsOnPromotion        ? 500 : 0) +
-        ((p.ViewCount        || 0) * 0.10) +
-        ((p.UnitsInStock     || 0) * 2.0)  +
-        ((p.SoldLast6Months  || 0) * 3.0);
-    return {
-        Name:            p.Name,
-        NameVariants:    p.Name.replace(/-/g, ''),
-        CategoryName:    cat != null ? cat.Name : '',
-        Description:     p.Description || '',
-        PricePerUnit:    p.PricePerUnit,
-        UnitsInStock:    p.UnitsInStock,
-        CreatedAt:       p.CreatedAt,
-        IsOnPromotion:   p.IsOnPromotion,
-        ViewCount:       p.ViewCount,
-        SoldLast6Months: p.SoldLast6Months,
-        RelevanceScore:  score
-    };
-});
-```
-
 ---
 
-## 3. Add `NameVariants` to the Corax index
-
-Edit the existing `Products/ByRelevanceScore` index to add the `NameVariants` field:
-
-```javascript
-return {
-    Name:            p.Name,
-    NameVariants:    p.Name.replace(/-/g, ''),   // ← add this line
-    NameVector:      createVector(p.Name),
-    // ... rest of fields unchanged
-};
-```
-
-In the **Fields** tab, set `NameVariants` → **Indexing: Search**.
-
----
-
-## 4. Configure the AI Connection String
+## 3. Configure the AI Connection String
 
 Vector search uses RavenDB's built-in embedding pipeline, which requires an AI connection string.
 
