@@ -6,7 +6,9 @@ A self-contained demo that showcases **three distinct search strategies** — fu
 
 ## Purpose
 
-This demo is designed to illustrate how RavenDB handles different real-world search requirements in a single application, without any external search service. It shows:
+This demo is designed to illustrate how RavenDB handles different real-world search requirements in a single application, without any external search service. The data is RavenDB's own **Northwind sample database** with product names and categories adapted to a furniture catalog — but the indexes, ranking formula, and all three search modes are domain-agnostic. Replace the data with any product catalog, HR records, or inventory and everything works without touching the index or query code.
+
+It shows:
 
 - How **full-text search** (`search()`) gives precise, token-based matching with wildcard control
 - How **fuzzy search** (`fuzzy()`) tolerates typos and misspellings using Levenshtein distance
@@ -460,6 +462,7 @@ node proxy.js
 
 ## Notes
 
+- **The database content is RavenDB's built-in Northwind sample database** (available in RavenDB Studio → Databases → New Database → Sample Data), with product names and categories adapted to a furniture catalog. The search infrastructure — indexes, ranking, and all three search modes — is not specific to furniture. Swap the data for any product catalog, HR records, or inventory and the demo works without changing a single line of index or query code. This is intentional: the goal is to show the reusability of RavenDB's search capabilities across any domain.
 - Vector search requires **RavenDB 7.0+** with the Corax search engine
 - Fuzzy search requires the dedicated **Lucene** index — Corax does not support `fuzzy()`
 - The proxy strips `Origin` and `Referer` headers to bypass RavenDB's CSRF guard — intentional for local demo use only
