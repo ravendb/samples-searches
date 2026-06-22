@@ -5,7 +5,12 @@
       "WebFetch(domain:docs.ravendb.net)",
       "WebFetch(domain:ravendb.net)",
       "WebFetch(domain:github.com)",
-      "WebSearch"
+      "WebSearch",
+      "Bash(git add *)",
+      "Bash(git commit -m ' *)",
+      "Bash(git push *)",
+      "Bash(gh auth *)",
+      "Bash(git remote *)"
     ]
   }
 }
