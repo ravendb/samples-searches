@@ -582,6 +582,153 @@
             color: #fcd34d;
         }
 
+        /* ── Suggestion toggle (in wildcard picker row) ── */
+        .suggest-toggle {
+            display: flex;
+            align-items: center;
+            gap: 0.4rem;
+            background: none;
+            border: none;
+            cursor: pointer;
+            padding: 0.2rem 0.4rem;
+            border-radius: 5px;
+            color: rgba(255,255,255,0.4);
+            font-size: 0.75rem;
+            font-weight: 600;
+            transition: all 0.15s;
+            white-space: nowrap;
+        }
+        .suggest-toggle:hover { color: rgba(255,255,255,0.7); }
+        .suggest-track {
+            width: 28px;
+            height: 16px;
+            background: rgba(255,255,255,0.12);
+            border-radius: 8px;
+            position: relative;
+            flex-shrink: 0;
+            transition: background 0.2s;
+        }
+        .suggest-thumb {
+            position: absolute;
+            width: 12px;
+            height: 12px;
+            background: rgba(255,255,255,0.5);
+            border-radius: 50%;
+            top: 2px;
+            left: 2px;
+            transition: transform 0.2s, background 0.2s;
+        }
+        .suggest-toggle.on { color: rgba(255,255,255,0.85); }
+        .suggest-toggle.on .suggest-track { background: #7c3aed; }
+        .suggest-toggle.on .suggest-thumb { transform: translateX(12px); background: white; }
+
+        /* ── Suggestion dropdown ── */
+        .search-container { position: relative; }
+        .suggestion-dropdown {
+            display: none;
+            position: absolute;
+            top: calc(100% + 6px);
+            left: 0;
+            right: 0;
+            background: white;
+            border-radius: 10px;
+            box-shadow: 0 8px 32px rgba(0,0,0,0.22);
+            z-index: 200;
+            overflow: visible;
+        }
+        .suggestion-dropdown.visible { display: block; }
+        .suggest-item {
+            padding: 0.58rem 1rem;
+            font-size: 0.88rem;
+            color: #1a1a2e;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 0.55rem;
+            transition: background 0.1s;
+            border-bottom: 1px solid #f5f3ff;
+        }
+        .suggest-item:last-child { border-bottom: none; }
+        .suggest-item:hover, .suggest-item.focused {
+            background: #ede9fe;
+            color: #5b21b6;
+        }
+        .suggest-icon { font-size: 0.72rem; color: #c4b5fd; flex-shrink: 0; }
+        .suggest-item:hover .suggest-icon,
+        .suggest-item.focused .suggest-icon { color: #7c3aed; }
+        .suggest-header {
+            padding: 0.35rem 0.75rem 0.2rem 1rem;
+            font-size: 0.65rem;
+            font-weight: 700;
+            letter-spacing: 0.08em;
+            text-transform: uppercase;
+            color: #c4b5fd;
+            background: #faf8ff;
+            border-bottom: 1px solid #f0ebff;
+            border-radius: 10px 10px 0 0;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+        }
+        .suggest-item:last-child { border-radius: 0 0 10px 10px; }
+        /* Info icon + RQL tooltip */
+        .suggest-info-wrap {
+            position: relative;
+            display: flex;
+            align-items: center;
+        }
+        .suggest-info-icon {
+            width: 15px;
+            height: 15px;
+            border-radius: 50%;
+            border: 1.5px solid #a78bfa;
+            color: #a78bfa;
+            font-size: 0.65rem;
+            font-weight: 700;
+            font-style: normal;
+            line-height: 12px;
+            text-align: center;
+            cursor: default;
+            opacity: 0.75;
+            transition: opacity 0.15s, border-color 0.15s, color 0.15s;
+            user-select: none;
+        }
+        .suggest-info-wrap:hover .suggest-info-icon {
+            opacity: 1;
+            border-color: #7c3aed;
+            color: #7c3aed;
+        }
+        .suggest-rql-tip {
+            display: none;
+            position: absolute;
+            top: calc(100% + 5px);
+            right: 0;
+            min-width: 310px;
+            width: max-content;
+            background: #1a1a2e;
+            border-radius: 8px;
+            padding: 0.55rem 0.75rem;
+            box-shadow: 0 6px 24px rgba(0,0,0,0.28);
+            z-index: 9999;
+        }
+        .suggest-info-wrap:hover .suggest-rql-tip { display: block; }
+        .suggest-rql-tip-label {
+            font-size: 0.6rem;
+            font-weight: 700;
+            color: #7c3aed;
+            text-transform: uppercase;
+            letter-spacing: 0.08em;
+            margin-bottom: 0.35rem;
+        }
+        .suggest-rql-tip-code {
+            font-family: 'Courier New', monospace;
+            font-size: 0.72rem;
+            color: rgba(255,255,255,0.65);
+            white-space: pre;
+            line-height: 1.65;
+            margin: 0;
+        }
+
         /* ── Footer ── */
         footer {
             text-align: center;
@@ -659,15 +806,18 @@
             </button>
         </div>
 
-        <div class="search-wrap" id="searchWrap">
-            <img class="search-icon"
-                 src="https://ravendb.net/wp-content/uploads/pages/home/full-text-search.svg"
-                 alt=""
-                 onerror="this.style.display='none'"/>
-            <input type="text" id="searchInput" placeholder="Type to search products…" autofocus autocomplete="off" />
-            <span class="wildcard-hint" id="wildcardHint" style="display:none"></span>
-            <button class="clear-btn" id="clearBtn" title="Clear">✕</button>
-            <button class="search-btn" id="searchBtn">Search</button>
+        <div class="search-container" id="searchContainer">
+            <div class="search-wrap" id="searchWrap">
+                <img class="search-icon"
+                     src="https://ravendb.net/wp-content/uploads/pages/home/full-text-search.svg"
+                     alt=""
+                     onerror="this.style.display='none'"/>
+                <input type="text" id="searchInput" placeholder="Type to search products…" autofocus autocomplete="off" />
+                <span class="wildcard-hint" id="wildcardHint" style="display:none"></span>
+                <button class="clear-btn" id="clearBtn" title="Clear">✕</button>
+                <button class="search-btn" id="searchBtn">Search</button>
+            </div>
+            <div class="suggestion-dropdown" id="suggestionDropdown"></div>
         </div>
 
         <!-- Fuzzy fuzziness slider — visible only in fuzzy mode -->
@@ -690,6 +840,11 @@
                 <button class="picker-btn" data-wc="none">term</button>
             </div>
             <span class="fuzzy-help">Controls how the term expands in search()</span>
+            <div style="width:1px;height:16px;background:rgba(255,255,255,0.15);margin:0 0.1rem"></div>
+            <button class="suggest-toggle on" id="btnSuggest" title="Show product name suggestions as you type">
+                <span class="suggest-track"><span class="suggest-thumb"></span></span>
+                <span class="suggest-text">Suggestions</span>
+            </button>
         </div>
 
         <!-- Vector options — visible only in vector mode -->
@@ -787,7 +942,10 @@ limit 10 offset 0</div>
     let fuzzyFactor   = 0.75;
     let wildcardMode  = 'both';      // 'both' | 'right' | 'left' | 'none'
     let vectorExact   = false;
-    let fuzzyWildcard = false;       // also OR in search(Name, *term*)
+    let fuzzyWildcard       = false;  // also OR in search(Name, *term*)
+    let suggestionsEnabled  = true;   // preemptive suggestion dropdown
+    let suggestTimer        = null;   // separate fast-path timer (50ms)
+    let activeSuggestion    = -1;     // keyboard-nav index into dropdown
 
     // ─────────────────────────────────────────────
     //  DESCRIPTION TOGGLE
@@ -863,10 +1021,89 @@ limit 10 offset 0</div>
         // Wildcard hint — keyword mode only, respects wildcardMode
         updateWildcardHint(document.getElementById('searchInput').value.trim());
 
+        // Suggestions only make sense in keyword mode
+        closeSuggestions();
+
         // Re-run query in new mode, focus search field
         currentPage = 1;
         load();
         document.getElementById('searchInput').focus();
+    }
+
+    // ─────────────────────────────────────────────
+    //  SUGGESTIONS
+    // ─────────────────────────────────────────────
+    function escHtml(s) {
+        return (s || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    }
+
+    function closeSuggestions() {
+        const dd = document.getElementById('suggestionDropdown');
+        dd.classList.remove('visible');
+        dd.innerHTML = '';
+        activeSuggestion = -1;
+    }
+
+    function renderSuggestions(results, rqlDisplay) {
+        const dd = document.getElementById('suggestionDropdown');
+        if (!results.length) { closeSuggestions(); return; }
+        activeSuggestion = -1;
+        dd.innerHTML =
+            `<div class="suggest-header">
+                Suggestions
+                <span class="suggest-info-wrap">
+                    <i class="suggest-info-icon">i</i>
+                    <div class="suggest-rql-tip">
+                        <div class="suggest-rql-tip-label">Suggestion query</div>
+                        <pre class="suggest-rql-tip-code">${escHtml(rqlDisplay)}</pre>
+                    </div>
+                </span>
+            </div>` +
+            results.map((p, i) =>
+                `<div class="suggest-item" data-name="${escHtml(p.Name)}" data-idx="${i}">
+                    <span class="suggest-icon">↗</span>${escHtml(p.Name)}
+                </div>`
+            ).join('');
+        dd.classList.add('visible');
+
+        dd.querySelectorAll('.suggest-item').forEach(item => {
+            item.addEventListener('mouseenter', () => {
+                dd.querySelectorAll('.suggest-item').forEach(i => i.classList.remove('focused'));
+                item.classList.add('focused');
+                activeSuggestion = parseInt(item.dataset.idx);
+            });
+            item.addEventListener('click', () => selectSuggestion(item.dataset.name));
+        });
+    }
+
+    function selectSuggestion(name) {
+        const input = document.getElementById('searchInput');
+        input.value = name;
+        updateWildcardHint(name);
+        document.getElementById('clearBtn').classList.add('visible');
+        closeSuggestions();
+        clearTimeout(debounceTimer);
+        currentPage = 1;
+        load();
+        input.focus();
+    }
+
+    async function fetchSuggestions(term) {
+        if (!suggestionsEnabled || searchMode !== 'keyword' || term.length < 2) {
+            closeSuggestions(); return;
+        }
+        const rql        = `from index '${INDEX}' where search(Name, $term) or search(NameVariants, $term) select Name limit 8`;
+        const rqlDisplay = `from index '${INDEX}'\nwhere search(Name, "${term}*")\n   or search(NameVariants, "${term}*")\nselect Name\nlimit 8`;
+        try {
+            const res = await fetch(`${BASE_URL}/databases/${DATABASE}/queries`, {
+                method:  'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ Query: rql, QueryParameters: { term: `${term}*` }, Start: 0, PageSize: 8 })
+            });
+            if (!res.ok) { closeSuggestions(); return; }
+            const data = await res.json();
+            renderSuggestions(data.Results ?? [], rqlDisplay);
+        } catch (_) { closeSuggestions(); }
     }
 
     // ─────────────────────────────────────────────
@@ -1218,29 +1455,78 @@ limit 10 offset 0</div>
     document.getElementById('searchInput').addEventListener('input', (e) => {
         const val = e.target.value.trim();
         updateWildcardHint(val);
-
         document.getElementById('clearBtn').classList.toggle('visible', val.length > 0);
+
+        // Suggestions: fast parallel path — 50ms debounce, keyword mode only
+        clearTimeout(suggestTimer);
+        if (suggestionsEnabled && searchMode === 'keyword' && val.length >= 2) {
+            suggestTimer = setTimeout(() => fetchSuggestions(val), 50);
+        } else {
+            closeSuggestions();
+        }
+
+        // Main search: normal debounce
         clearTimeout(debounceTimer);
         currentPage   = 1;
         debounceTimer = setTimeout(load, 350);
     });
 
     document.getElementById('searchBtn').addEventListener('click', () => {
+        closeSuggestions();
         clearTimeout(debounceTimer);
         currentPage = 1;
         load();
     });
 
     document.getElementById('searchInput').addEventListener('keydown', (e) => {
+        const dd    = document.getElementById('suggestionDropdown');
+        const items = [...dd.querySelectorAll('.suggest-item')];
+
+        if (dd.classList.contains('visible') && items.length) {
+            if (e.key === 'ArrowDown') {
+                e.preventDefault();
+                activeSuggestion = Math.min(activeSuggestion + 1, items.length - 1);
+                items.forEach((it, i) => it.classList.toggle('focused', i === activeSuggestion));
+                return;
+            }
+            if (e.key === 'ArrowUp') {
+                e.preventDefault();
+                activeSuggestion = Math.max(activeSuggestion - 1, -1);
+                items.forEach((it, i) => it.classList.toggle('focused', i === activeSuggestion));
+                return;
+            }
+            if (e.key === 'Enter' && activeSuggestion >= 0) {
+                e.preventDefault();
+                selectSuggestion(items[activeSuggestion].dataset.name);
+                return;
+            }
+            if (e.key === 'Escape') { closeSuggestions(); return; }
+        }
+
         if (e.key === 'Enter') { clearTimeout(debounceTimer); currentPage = 1; load(); }
+    });
+
+    document.getElementById('btnSuggest').addEventListener('click', () => {
+        suggestionsEnabled = !suggestionsEnabled;
+        const btn = document.getElementById('btnSuggest');
+        btn.classList.toggle('on', suggestionsEnabled);
+        btn.querySelector('.suggest-text').textContent = suggestionsEnabled ? 'Suggestions' : 'Suggestions';
+        if (!suggestionsEnabled) closeSuggestions();
     });
 
     document.getElementById('clearBtn').addEventListener('click', () => {
         document.getElementById('searchInput').value  = '';
         document.getElementById('clearBtn').classList.remove('visible');
         document.getElementById('wildcardHint').style.display = 'none';
+        closeSuggestions();
         currentPage = 1;
         load();
+    });
+
+    document.addEventListener('click', (e) => {
+        if (!document.getElementById('searchContainer').contains(e.target)) {
+            closeSuggestions();
+        }
     });
 
     document.getElementById('prevBtn').addEventListener('click', () => {

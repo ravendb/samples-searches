@@ -13,6 +13,7 @@ This demo is designed to illustrate how RavenDB handles different real-world sea
 - How **vector search** (`vector.search()`) understands meaning, not just words, using built-in embeddings
 - How a **relevance score** computed inside the index can blend business signals (promotions, sales, stock) with search results
 - How `NameVariants` — a hyphen-stripped field — makes all three modes robust to brand-name formatting variants like `furni-pro`, `furni pro`, and `furnipro`
+- How **preemptive (typeahead) search** can run as a parallel lightweight query to surface product name suggestions before the user finishes typing
 
 ---
 
@@ -44,6 +45,37 @@ select Name, CategoryName, Description, PricePerUnit, UnitsInStock,
        CreatedAt, IsOnPromotion, ViewCount, SoldLast6Months, RelevanceScore
 limit 10 offset 0
 ```
+
+---
+
+### Preemptive Search (Typeahead Suggestions)
+
+Available in **Full-text Search mode only**. A toggle in the options bar enables or disables it.
+
+When enabled, a **second lightweight query fires in parallel** with the main search — on a much shorter debounce (50ms vs 350ms for the main query). It sends a right-wildcard prefix query to the same Corax index, requesting only the `Name` field:
+
+```sql
+from index 'Products/ByRelevanceScore'
+where search(Name, "sofa*") or search(NameVariants, "sofa*")
+select Name
+limit 8
+```
+
+Results appear in a **dropdown below the search bar** as the user types. Clicking a suggestion fills the input and immediately fires the full search (skipping the debounce).
+
+**Why a separate parallel request instead of reusing the main results?**
+
+The main query runs the full `ORDER BY`, `SELECT` with all fields, and pagination — it is heavier. The suggestion query drops all of that: no `order by`, one field, no pagination. It is ~10× cheaper and returns fast enough to feel instant. The two requests are independent and non-blocking.
+
+**Keyboard navigation:**
+
+| Key | Action |
+|-----|--------|
+| `↓` / `↑` | Move through suggestions |
+| `Enter` | Select focused suggestion |
+| `Escape` | Dismiss dropdown |
+
+**Toggle:** The **Suggestions** pill toggle in the wildcard options bar turns the feature on (purple track) or off (grey track). Disabled when in Fuzzy or Vector mode — suggestions are only meaningful for token-based full-text search.
 
 ---
 
@@ -283,18 +315,18 @@ Open the demo and confirm the **top-right status badge** shows "RavenDB Connecte
 
 ---
 
-### Full-text Search
+### Full-text Search + Preemptive Suggestions
 
-**Goal:** show precise, token-based matching with wildcard control.
+**Goal:** show precise token-based matching, wildcard control, and the parallel typeahead suggestion query.
 
-1. Switch to **Full-text Search** (default on load)
-2. Type `sofa` — observe results and the live RQL panel showing `search(Name, "*sofa*")`
-3. Change the wildcard picker to `term*` (right only) — RQL updates to `"sofa*"`, results narrow
-4. Change to `term` (none) — RQL shows exact match, fewer results
-5. Try `chair` then `chairs` — with `*term*` both return similar results; without wildcards, only exact tokens match
-6. Type `furni-pro` — note the RQL includes `or search(NameVariants, ...)` — both fields searched
+1. Switch to **Full-text Search** (default on load) — the **Suggestions** toggle in the options bar is on by default
+2. Start typing `sofa` slowly, one letter at a time — a dropdown appears after the 2nd character with up to 8 product name candidates
+3. Use `↓` / `↑` to navigate the suggestions, `Enter` to select one — observe the input fills and the full search fires instantly (no debounce wait)
+4. Click **Suggestions** toggle to turn it off (track goes grey) — type again and confirm the dropdown no longer appears; the main search still runs normally
+5. Re-enable suggestions, change the wildcard picker to `term*` — note the RQL updates and suggestions still appear (they always use right-wildcard internally regardless of the picker)
+6. Type `furni-pro` — observe the suggestion dropdown shows matching "Furni-Pro" products; note the RQL includes `or search(NameVariants, ...)` — both fields searched
 
-**Key message:** `search()` pre-tokenizes both the document and the query. `"Furni-Pro"` and `"furni pro"` produce the same tokens and return the same results. The wildcard picker gives precise control over how broadly to match.
+**Key message:** suggestions and main results are two independent parallel queries with different debounce windows (50ms vs 350ms). The suggestion query is intentionally lightweight — no `order by`, only the `Name` field, limit 8 — so it returns fast enough to feel instant while the heavier ranked result set loads underneath.
 
 ---
 
