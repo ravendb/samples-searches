@@ -573,6 +573,28 @@
             background: rgba(255,255,255,0.08);
             color: rgba(255,255,255,0.8);
         }
+        .per-word-btn {
+            background: transparent;
+            border: 1px solid rgba(255,255,255,0.2);
+            color: rgba(255,255,255,0.45);
+            padding: 0.2rem 0.55rem;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 0.72rem;
+            font-weight: 600;
+            font-family: monospace;
+            transition: all 0.15s;
+            white-space: nowrap;
+        }
+        .per-word-btn:hover {
+            border-color: rgba(255,255,255,0.4);
+            color: rgba(255,255,255,0.75);
+        }
+        .per-word-btn.active {
+            background: rgba(124,58,237,0.35);
+            border-color: #a78bfa;
+            color: #ddd6fe;
+        }
         .picker-btn.exact-active {
             background: rgba(52,211,153,0.25);
             color: #6ee7b7;
@@ -827,7 +849,15 @@
             <span class="fuzzy-val" id="fuzzyValue">0.75</span>
             <span class="fuzzy-help">0.1 = loose &nbsp;·&nbsp; 0.9 = strict</span>
             <div style="width:1px;height:16px;background:rgba(255,255,255,0.15);margin:0 0.1rem"></div>
-            <button class="picker-btn" id="btnFuzzyWildcard" title="Also match *term* substrings via search()">+ Wildcards</button>
+            <label>Wildcards:</label>
+            <div class="picker-group">
+                <button class="picker-btn active" data-fwc="both">*term*</button>
+                <button class="picker-btn" data-fwc="right">term*</button>
+                <button class="picker-btn" data-fwc="left">*term</button>
+                <button class="picker-btn" data-fwc="none">term</button>
+            </div>
+            <button class="per-word-btn" id="btnFuzzyPerWord" title="Wrap each word individually (e.g. *word1* *word2*)">per word</button>
+            <span class="fuzzy-help" style="opacity:0.55"><code style="font-size:0.7rem">fuzzy()</code> · exact token &nbsp;·&nbsp; wildcards expand <code style="font-size:0.7rem">search()</code> only</span>
         </div>
 
         <!-- Wildcard picker — visible only in full-text mode -->
@@ -839,6 +869,7 @@
                 <button class="picker-btn" data-wc="left">*term</button>
                 <button class="picker-btn" data-wc="none">term</button>
             </div>
+            <button class="per-word-btn" id="btnKwPerWord" title="Wrap each word individually (e.g. *word1* *word2*)">per word</button>
             <span class="fuzzy-help">Controls how the term expands in search()</span>
             <div style="width:1px;height:16px;background:rgba(255,255,255,0.15);margin:0 0.1rem"></div>
             <button class="suggest-toggle on" id="btnSuggest" title="Show product name suggestions as you type">
@@ -942,7 +973,8 @@ limit 10 offset 0</div>
     let fuzzyFactor   = 0.75;
     let wildcardMode  = 'both';      // 'both' | 'right' | 'left' | 'none'
     let vectorExact   = false;
-    let fuzzyWildcard       = false;  // also OR in search(Name, *term*)
+    let fuzzyWildcardMode   = 'both'; // wildcard applied to search() clauses in fuzzy mode
+    let perWordWildcard     = false;  // wrap each word individually (e.g. *word1* *word2*)
     let suggestionsEnabled  = true;   // preemptive suggestion dropdown
     let suggestTimer        = null;   // separate fast-path timer (50ms)
     let activeSuggestion    = -1;     // keyboard-nav index into dropdown
@@ -960,15 +992,26 @@ limit 10 offset 0</div>
     }
 
     // ─────────────────────────────────────────────
+    //  WILDCARD DECORATION
+    // ─────────────────────────────────────────────
+    function decorateWildcard(term, mode) {
+        const dec = w => mode === 'both'  ? `*${w}*`
+                       : mode === 'right' ? `${w}*`
+                       : mode === 'left'  ? `*${w}`
+                       :                    w;
+        if (mode === 'none') return term;
+        return perWordWildcard
+            ? term.trim().split(/\s+/).map(dec).join(' ')
+            : dec(term);
+    }
+
+    // ─────────────────────────────────────────────
     //  WILDCARD HINT
     // ─────────────────────────────────────────────
     function updateWildcardHint(val) {
         const hint = document.getElementById('wildcardHint');
         if (searchMode === 'keyword' && val && wildcardMode !== 'none') {
-            const decorated = wildcardMode === 'both'  ? `*${val}*`
-                            : wildcardMode === 'right' ? `${val}*`
-                            :                            `*${val}`;
-            hint.textContent   = decorated;
+            hint.textContent   = decorateWildcard(val, wildcardMode);
             hint.style.display = 'block';
         } else {
             hint.style.display = 'none';
@@ -998,11 +1041,6 @@ limit 10 offset 0</div>
         document.getElementById('wildcardPicker').classList.toggle('visible', isKeyword);
         document.getElementById('vectorOptions').classList.toggle('visible',  isVector);
 
-        // Reset fuzzy wildcard toggle when leaving fuzzy mode
-        if (!isFuzzy && fuzzyWildcard) {
-            fuzzyWildcard = false;
-            document.getElementById('btnFuzzyWildcard').classList.remove('active', 'wildcard-active');
-        }
 
         // Placeholder
         document.getElementById('searchInput').placeholder = isVector
@@ -1143,26 +1181,17 @@ limit 10 offset 0</div>
 
         } else if (searchMode === 'fuzzy' && term) {
             // ── Fuzzy search ───────────────────────────────────────
-            // fuzzy() handles typos on individual tokens.
-            // search(Name) handles hyphenated/spaced variants ("furni-pro" → ["furni","pro"]).
-            // search(NameVariants) handles merged variants ("furnipro" → token "furnipro").
-            if (fuzzyWildcard) {
-                rql        = `from index '${INDEX_LUCENE}' where fuzzy(Name = $term, ${fuzzyFactor}) or fuzzy(NameVariants = $term, ${fuzzyFactor}) or search(Name, $wcTerm) or search(NameVariants, $wcTerm) ${ORDER_BY} ${SELECT}`;
-                displayRql = `from index '${INDEX_LUCENE}'\nwhere fuzzy(Name = "${term}", ${fuzzyFactor})\n   or fuzzy(NameVariants = "${term}", ${fuzzyFactor})\n   or search(Name, "*${term}*")\n   or search(NameVariants, "*${term}*")\n${ORDER_BY}\n${SELECT}\n${limitClause}`;
-                queryParams = { term, wcTerm: `*${term}*` };
-            } else {
-                rql        = `from index '${INDEX_LUCENE}' where fuzzy(Name = $term, ${fuzzyFactor}) or fuzzy(NameVariants = $term, ${fuzzyFactor}) or search(Name, $term) or search(NameVariants, $term) ${ORDER_BY} ${SELECT}`;
-                displayRql = `from index '${INDEX_LUCENE}'\nwhere fuzzy(Name = "${term}", ${fuzzyFactor})\n   or fuzzy(NameVariants = "${term}", ${fuzzyFactor})\n   or search(Name, "${term}")\n   or search(NameVariants, "${term}")\n${ORDER_BY}\n${SELECT}\n${limitClause}`;
-                queryParams = { term };
-            }
+            // fuzzy() always uses the bare term (edit-distance matching on tokens).
+            // search() uses the wildcard-decorated term — controlled by fuzzyWildcardMode.
+            const decorated = decorateWildcard(term, fuzzyWildcardMode);
+            rql        = `from index '${INDEX_LUCENE}' where fuzzy(Name = $term, ${fuzzyFactor}) or fuzzy(NameVariants = $term, ${fuzzyFactor}) or search(Name, $wcTerm) or search(NameVariants, $wcTerm) ${ORDER_BY} ${SELECT}`;
+            displayRql = `from index '${INDEX_LUCENE}'\nwhere fuzzy(Name = "${term}", ${fuzzyFactor})\n   or fuzzy(NameVariants = "${term}", ${fuzzyFactor})\n   or search(Name, "${decorated}")\n   or search(NameVariants, "${decorated}")\n${ORDER_BY}\n${SELECT}\n${limitClause}`;
+            queryParams = { term, wcTerm: decorated };
 
         } else if (searchMode === 'keyword' && term) {
             // ── Full-text search ───────────────────────────────────
             // search(NameVariants) catches merged variants like "furnipro" → token "furnipro"
-            const decorated = wildcardMode === 'both'  ? `*${term}*`
-                            : wildcardMode === 'right' ? `${term}*`
-                            : wildcardMode === 'left'  ? `*${term}`
-                            :                            term;
+            const decorated = decorateWildcard(term, wildcardMode);
             rql         = `from index '${INDEX}' where search(Name, $term) or search(NameVariants, $term) ${ORDER_BY} ${SELECT}`;
             displayRql  = `from index '${INDEX}'\nwhere search(Name, "${decorated}")\n   or search(NameVariants, "${decorated}")\n${ORDER_BY}\n${SELECT}\n${limitClause}`;
             queryParams = { term: decorated };
@@ -1418,9 +1447,19 @@ limit 10 offset 0</div>
             btn.classList.add('active');
             updateWildcardHint(document.getElementById('searchInput').value.trim());
             clearTimeout(debounceTimer);
-            currentPage   = 1;
-            debounceTimer = setTimeout(load, 350);
+            currentPage = 1;
+            load();
         });
+    });
+
+    document.getElementById('btnKwPerWord').addEventListener('click', () => {
+        perWordWildcard = !perWordWildcard;
+        document.getElementById('btnKwPerWord').classList.toggle('active', perWordWildcard);
+        document.getElementById('btnFuzzyPerWord').classList.toggle('active', perWordWildcard);
+        updateWildcardHint(document.getElementById('searchInput').value.trim());
+        clearTimeout(debounceTimer);
+        currentPage = 1;
+        load();
     });
 
     document.getElementById('btnVectorAnn').addEventListener('click', () => {
@@ -1443,13 +1482,24 @@ limit 10 offset 0</div>
         debounceTimer = setTimeout(load, 350);
     });
 
-    document.getElementById('btnFuzzyWildcard').addEventListener('click', () => {
-        fuzzyWildcard = !fuzzyWildcard;
-        document.getElementById('btnFuzzyWildcard').classList.toggle('active', fuzzyWildcard);
-        document.getElementById('btnFuzzyWildcard').classList.toggle('wildcard-active', fuzzyWildcard);
+    document.querySelectorAll('#fuzzyControls .picker-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            fuzzyWildcardMode = btn.dataset.fwc;
+            document.querySelectorAll('#fuzzyControls .picker-btn').forEach(b => b.classList.remove('active'));
+            btn.classList.add('active');
+            clearTimeout(debounceTimer);
+            currentPage = 1;
+            load();
+        });
+    });
+
+    document.getElementById('btnFuzzyPerWord').addEventListener('click', () => {
+        perWordWildcard = !perWordWildcard;
+        document.getElementById('btnKwPerWord').classList.toggle('active', perWordWildcard);
+        document.getElementById('btnFuzzyPerWord').classList.toggle('active', perWordWildcard);
         clearTimeout(debounceTimer);
-        currentPage   = 1;
-        debounceTimer = setTimeout(load, 350);
+        currentPage = 1;
+        load();
     });
 
     document.getElementById('searchInput').addEventListener('input', (e) => {
